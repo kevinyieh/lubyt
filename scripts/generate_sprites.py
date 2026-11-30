@@ -2163,80 +2163,473 @@ def render_overcast(f: int, is_night: bool) -> Image.Image:
 # ---------------------------------------------------------------------------
 # 4. FOG (High-Res Batch 2): Lost in the Fog — Off-Screen Hide & Seek (+ Night Lantern!)
 # ---------------------------------------------------------------------------
+# 4. FOG (Perspective Experiment — Day & Night):
+#    Lulu turns away from the fourth wall & runs away, shrinking & fading into
+#    the fog! Alarmed Lumei turns away and chases after him as the camera tracks
+#    behind her (receding trail, stepping stones, pines & night fog lamps rush
+#    past!). She stops and looks left & right — before Lulu leaps in from
+#    off-screen right to surprise her!
+# ---------------------------------------------------------------------------
+def draw_lulu_back_scaled(
+    c: Canvas,
+    cx: int,
+    foot_y: int,
+    scale: float,
+    fog_alpha: float,
+    walk_step: int = 0,
+) -> None:
+    """Back-view Lulu scaled for 3D Z-depth recession and faded smoothly into fog."""
+    if fog_alpha >= 0.99 or scale <= 0.12:
+        return
+
+    # Draw full-res back-view Lulu on a 20x25 offscreen sprite (anchor bottom-center)
+    w0, h0 = 20, 25
+    tmp = Image.new("RGBA", (w0, h0), (0, 0, 0, 0))
+    px = tmp.load()
+
+    def s(x: int, y: int, col: RGBA) -> None:
+        if 0 <= x < w0 and 0 <= y < h0:
+            px[x, y] = col
+
+    def rect(x: int, y: int, w: int, h: int, col: RGBA) -> None:
+        for dy in range(h):
+            for dx in range(w):
+                s(x + dx, y + dy, col)
+
+    def hl(x: int, y: int, length: int, col: RGBA) -> None:
+        for dx in range(length):
+            s(x + dx, y, col)
+
+    # Plump tangerine on top of head (y=0..3)
+    s(10, 0, C["stem_green"])
+    hl(9, 1, 3, C["orange_main"])
+    s(9, 1, C["orange_hi"])
+    hl(8, 2, 5, C["orange_main"])
+    s(9, 2, C["orange_hi"])
+    hl(9, 3, 3, C["orange_dark"])
+
+    # Round golden ears from behind
+    rect(3, 5, 3, 3, C["gold_main"]); s(3, 5, C["gold_hi"]); s(4, 6, C["gold_shade"])
+    rect(14, 5, 3, 3, C["gold_main"]); s(16, 5, C["gold_hi"]); s(15, 6, C["gold_shade"])
+
+    # Pear-shaped golden back of head (no face — turned away from fourth wall!)
+    hl(6, 4, 8, C["gold_hi"])
+    hl(5, 5, 10, C["gold_hi"])
+    rect(4, 6, 12, 4, C["gold_main"])
+    rect(2, 10, 16, 5, C["gold_main"])
+    for y in range(6, 15):
+        s(15 if y < 10 else 17, y, C["gold_shade"])
+    hl(3, 15, 14, C["gold_shade"])
+
+    # Chubby golden back/shoulders
+    rect(4, 16, 12, 3, C["gold_main"])
+    hl(5, 16, 9, C["gold_hi"])
+    for y in range(16, 19):
+        s(15, y, C["gold_shade"])
+
+    # Iconic bright orange-coral strawberry shorts from behind!
+    rect(3, 19, 14, 4, C["shorts_main"])
+    hl(4, 19, 12, C["shorts_hi"])
+    hl(3, 22, 14, C["shorts_dark"])
+    for sx, sy in [(5, 20), (10, 20), (14, 20), (7, 21), (12, 21)]:
+        s(sx, sy, C["shorts_seed"])
+
+    # Alternating running golden feet from behind!
+    l_dy = -1 if walk_step == 1 else 0
+    r_dy = -1 if walk_step == 2 else 0
+    rect(4, 22 + l_dy, 4, 3, C["gold_main"])
+    hl(4, 24 + l_dy, 4, C["gold_shade"])
+    rect(12, 22 + r_dy, 4, 3, C["gold_main"])
+    hl(12, 24 + r_dy, 4, C["gold_shade"])
+
+    # Crisp nearest-neighbor scale for pixel-art perspective depth
+    sw = max(4, int(round(w0 * scale)))
+    sh = max(5, int(round(h0 * scale)))
+    scaled = tmp if (sw == w0 and sh == h0) else tmp.resize((sw, sh), Image.Resampling.NEAREST)
+    spx = scaled.load()
+
+    x0 = cx - sw // 2
+    y0 = foot_y - sh
+    alpha_scale = max(0.0, min(1.0, 1.0 - fog_alpha))
+    for dy in range(sh):
+        gy = y0 + dy
+        for dx in range(sw):
+            gx = x0 + dx
+            if gx < 20 and gy < 12:
+                continue
+            r, g, b, a = spx[dx, dy]
+            if a > 0:
+                c.set(gx, gy, (r, g, b, int(round(a * alpha_scale))))
+
+
+def draw_lumei_back_hi(
+    c: Canvas,
+    ox: int,
+    oy: int,
+    *,
+    walk_step: int = 0,
+    look_dir: int = 0,  # -1 = looking left, 0 = straight away, +1 = looking right
+    sprout_sway: int = 0,
+) -> None:
+    """
+    Back-view high-res Lumei matching draw_lumei_hi (16w x 25h).
+    Shows her pale blush-pink dotted ruffled bonnet + pink neck bow from behind,
+    with optional left/right head-turn peeks while searching the fog!
+    """
+    hx = ox + look_dir
+    bx = ox
+
+    # V-shaped twin-leaf sprout + orange nub + cream halo ring on top
+    cx = hx + 7
+    c.set(cx - 2 + sprout_sway, oy - 4, C["sprout_hi"])
+    c.set(cx - 1 + sprout_sway, oy - 4, C["sprout_hi"])
+    c.set(cx + 1 + sprout_sway, oy - 4, C["sprout_hi"])
+    c.set(cx + 2 + sprout_sway, oy - 4, C["sprout_hi"])
+    c.set(cx + sprout_sway, oy - 3, C["sprout_green"])
+    c.hline(cx - 3, oy - 2, 7, C["halo_cream"])
+    c.set(cx - 3, oy - 2, C["halo_shade"])
+    c.set(cx + 3, oy - 2, C["halo_shade"])
+    c.hline(cx - 1, oy - 1, 3, C["orange_main"])
+    c.set(cx - 1, oy - 1, C["orange_hi"])
+
+    # Golden ears peeking out left & right
+    c.rect(hx + 1, oy + 3, 3, 3, C["gold_main"]); c.set(hx + 2, oy + 4, C["gold_dark"])
+    c.rect(hx + 11, oy + 3, 3, 3, C["gold_main"]); c.set(hx + 12, oy + 4, C["gold_dark"])
+
+    # Full pale blush-pink dotted ruffled bonnet from behind!
+    c.hline(hx + 4, oy, 7, C["bonnet_pink"])
+    c.hline(hx + 3, oy + 1, 9, C["bonnet_pink"])
+    c.rect(hx + 2, oy + 2, 11, 9, C["bonnet_pink"])
+    c.hline(hx + 3, oy + 11, 9, C["bonnet_shade"])
+    c.vline(hx + 2, oy + 3, 7, C["bonnet_ruffle"])
+    c.vline(hx + 12, oy + 3, 7, C["bonnet_ruffle"])
+    # Subtle bonnet polka dots & shading
+    for dx, dy in [(4, 2), (10, 2), (6, 5), (9, 6), (4, 8), (10, 8)]:
+        c.set(hx + dx, oy + dy, C["bonnet_dot"])
+    c.hline(hx + 3, oy + 10, 9, C["bonnet_shade"])
+    # Scalloped white ruffle highlights along outer brim
+    for dy in (2, 4, 6, 8, 10):
+        c.set(hx + 1, oy + dy, C["bonnet_ruffle"])
+        c.set(hx + 13, oy + dy, C["bonnet_ruffle"])
+    # Connect golden neck cleanly under bonnet before bow tails (no background gap!)
+    c.hline(bx + 5, oy + 12, 6, C["gold_shade"])
+    # Cute pink ribbon bow tied at back of bonnet!
+    c.hline(hx + 5, oy + 11, 2, C["ribbon"])
+    c.hline(hx + 8, oy + 11, 2, C["ribbon"])
+    c.set(hx + 7, oy + 11, C["bonnet_ruffle"])
+    c.set(hx + 6, oy + 12, C["ribbon"])
+    c.set(hx + 8, oy + 12, C["ribbon"])
+
+    # Side-profile peek of golden cheek & searching eye when looking LEFT or RIGHT!
+    if look_dir == -1:
+        c.rect(hx + 1, oy + 5, 3, 6, C["gold_main"])
+        c.set(hx + 1, oy + 5, C["gold_hi"])
+        c.rect(hx + 1, oy + 6, 2, 2, C["white"])
+        c.set(hx + 1, oy + 7, C["eye"])
+        c.set(hx + 2, oy + 9, C["cheek_peach"])
+    elif look_dir == 1:
+        c.rect(hx + 11, oy + 5, 3, 6, C["gold_main"])
+        c.set(hx + 13, oy + 5, C["gold_hi"])
+        c.rect(hx + 12, oy + 6, 2, 2, C["white"])
+        c.set(hx + 13, oy + 7, C["eye"])
+        c.set(hx + 12, oy + 9, C["cheek_peach"])
+
+    # Puffy Baby-Pink Bloomer Romper from behind
+    c.hline(bx + 4, oy + 13, 8, C["romper_hi"])
+    c.rect(bx + 3, oy + 14, 10, 2, C["romper_main"])
+    c.rect(bx + 2, oy + 16, 12, 3, C["romper_main"])
+    c.hline(bx + 3, oy + 16, 10, C["romper_hi"])
+    c.vline(bx + 2, oy + 16, 3, C["romper_shade"])
+    c.vline(bx + 13, oy + 16, 3, C["romper_shade"])
+    c.hline(bx + 3, oy + 19, 10, C["romper_shade"])
+    c.hline(bx + 4, oy + 19, 3, C["bonnet_ruffle"])
+    c.hline(bx + 9, oy + 19, 3, C["bonnet_ruffle"])
+
+    # Alternating walking golden feet
+    l_dy = -1 if walk_step == 1 else 0
+    r_dy = -1 if walk_step == 2 else 0
+    c.rect(bx + 4, oy + 20 + l_dy, 3, 2, C["gold_main"])
+    c.hline(bx + 4, oy + 21 + l_dy, 3, C["gold_shade"])
+    c.rect(bx + 9, oy + 20 + r_dy, 3, 2, C["gold_main"])
+    c.hline(bx + 9, oy + 21 + r_dy, 3, C["gold_shade"])
+
+
+def _lerp_rgb(a: RGBA, b: RGBA, t: float, alpha: int = 255) -> RGBA:
+    t = max(0.0, min(1.0, t))
+    return (
+        int(round(a[0] + (b[0] - a[0]) * t)),
+        int(round(a[1] + (b[1] - a[1]) * t)),
+        int(round(a[2] + (b[2] - a[2]) * t)),
+        alpha,
+    )
+
+
 def render_fog(f: int, is_night: bool) -> Image.Image:
     c = Canvas()
+    vx, vy = 36, 15  # Vanishing point (cleanly right of 20x12 upper-left HUD)
+
     if is_night:
-        c.gradient_v((14, 22, 36, 255), (30, 42, 62, 255), 0, 28)
-        draw_moon(c, 57, 2)
+        sky_top = (10, 18, 34, 255)
+        sky_hor = (40, 56, 80, 255)
+        grass_far = (22, 42, 48, 255)
+        grass_near = (18, 58, 42, 255)
+        path_far = (46, 62, 84, 255)
+        path_near = (54, 64, 82, 255)
+        stone_col = (84, 98, 122, 255)
+        tree_dark = (14, 32, 34, 255)
+        tree_mid = (22, 48, 46, 255)
+        post_col = (64, 52, 44, 255)
         fog_hi, fog_mid = C["fog_night_hi"], C["fog_night_mid"]
     else:
-        c.gradient_v((72, 88, 106, 255), (112, 130, 148, 255), 0, 28)
+        sky_top = (76, 96, 118, 255)
+        sky_hor = (146, 166, 182, 255)
+        grass_far = (92, 124, 108, 255)
+        grass_near = (46, 118, 62, 255)
+        path_far = (138, 156, 168, 255)
+        path_near = (114, 106, 94, 255)
+        stone_col = (158, 150, 138, 255)
+        tree_dark = (36, 68, 54, 255)
+        tree_mid = (52, 92, 70, 255)
+        post_col = (94, 72, 52, 255)
         fog_hi, fog_mid = C["fog_day_hi"], C["fog_day_mid"]
 
-    draw_meadow(c, is_night=is_night)
+    # 1. Misty sky gradient above horizon (y=0..15)
+    c.gradient_v(sky_top, sky_hor, 0, vy + 1, bands=5)
+    if is_night:
+        draw_moon(c, 57, 2)
 
+    # 2. Camera Z-travel during Lumei's chase (exact 2.0 integer cycles so f=0 == f=150!)
+    if 52 <= f < 90:
+        cam_z = (2.0 * ease_in_out((f - 52) / 38.0)) % 1.0
+    else:
+        cam_z = 0.0
+
+    # 3. Perspective meadow & tapering fog trail (y=15..31)
+    for y in range(vy, HEIGHT):
+        p = (y - vy) / float(HEIGHT - 1 - vy)  # 0.0 at horizon -> 1.0 at bottom
+        g_col = _lerp_rgb(grass_far, grass_near, p)
+        p_col = _lerp_rgb(path_far, path_near, p)
+        c.hline(0, y, WIDTH, g_col)
+        half_w = int(round(1.5 + 17.5 * p))
+        x_left = max(0, vx - half_w)
+        x_right = min(WIDTH - 1, vx + half_w)
+        c.hline(x_left, y, x_right - x_left + 1, p_col)
+
+    # 4. Scrolling perspective stepping stones along the path (rushing toward us as cam_z increases!)
+    for idx in range(3):
+        z = (idx / 3.0 + 0.15 - cam_z) % 1.0
+        persp = (1.0 - z) ** 1.65
+        sy = vy + int(round(16.0 * persp))
+        if sy > vy + 1 and sy < HEIGHT:
+            sw = max(2, int(round(1.5 + 9.0 * persp)))
+            vis = max(0.0, min(1.0, (persp - 0.05) * 1.4))
+            sc = _lerp_rgb(path_far, stone_col, vis)
+            c.hline(vx - sw // 2, sy, sw, sc)
+
+    # 5. Receding roadside pine trees & night fog lampposts (depth-sorted far -> near!)
+    landmarks = []
+    for idx, z0 in enumerate((0.12, 0.37, 0.62, 0.87)):
+        z = (z0 - cam_z) % 1.0
+        landmarks.append((z, idx))
+    landmarks.sort(key=lambda item: -item[0])  # far first, near last
+
+    for z, idx in landmarks:
+        persp = (1.0 - z) ** 1.55
+        if persp < 0.05:
+            continue
+        gy = vy + int(round(16.0 * persp))
+        vis = max(0.0, min(1.0, (persp - 0.05) * 1.35))
+        t_col = _lerp_rgb(sky_hor, tree_dark, vis)
+        t_hi = _lerp_rgb(sky_hor, tree_mid, vis)
+        p_col_l = _lerp_rgb(sky_hor, post_col, vis)
+        th = max(3, int(round(3 + 12 * persp)))
+        tw = max(1, int(round(1 + 5 * persp)))
+
+        for side in (-1, 1):
+            offset = int(round(4.0 + (32.0 if side == -1 else 26.0) * persp))
+            tx = vx + side * offset
+            # Alternate pine trees and rustic trail / lamp posts for rich visual motion!
+            is_lamp = is_night and ((idx + (0 if side == -1 else 1)) % 2 == 0)
+            if is_lamp:
+                # Misty glowing park lamppost sweeping past the camera!
+                for dy in range(th):
+                    py = gy - dy
+                    if not (tx < 20 and py < 12):
+                        c.set(tx, py, p_col_l)
+                top_y = gy - th
+                if not (tx < 20 and top_y < 12):
+                    # Soft amber glow halo fading with distance
+                    glow_a = int(round(95 * vis))
+                    if glow_a > 12:
+                        for dy in range(-2, 3):
+                            for dx in range(-2, 3):
+                                if abs(dx) + abs(dy) <= 2 and not (tx + dx < 20 and top_y + dy < 12):
+                                    c.set(tx + dx, top_y + dy, (255, 206, 96, glow_a))
+                    c.set(tx, top_y, _lerp_rgb(sky_hor, C["lantern_core"], vis))
+            else:
+                # Layered receding pine silhouette!
+                trunk_h = max(1, th // 4)
+                for dy in range(trunk_h):
+                    py = gy - dy
+                    if not (tx < 20 and py < 12):
+                        c.set(tx, py, p_col_l)
+                for dy in range(trunk_h, th + 1):
+                    py = gy - dy
+                    frac = 1.0 - (dy - trunk_h) / float(max(1, th - trunk_h + 1))
+                    row_hw = max(0, int(round(tw * frac)))
+                    for dx in range(-row_hw, row_hw + 1):
+                        px = tx + dx
+                        if not (px < 20 and py < 12):
+                            c.set(px, py, t_hi if dx < 0 else t_col)
+
+    # Soft horizon mist bank sitting right along the vanishing line (y=13..17)
     m_bg = wrap_pos(0, 1, f, WIDTH, direction=1)
     for seg in range(0, WIDTH, 16):
         mx = (m_bg + seg) % WIDTH
-        for dx in range(12):
-            c.set((mx + dx) % WIDTH, 11, fog_mid)
-            c.set((mx + dx) % WIDTH, 12, fog_mid)
+        for dx in range(13):
+            px = (mx + dx) % WIDTH
+            if not (px < 20 and 14 < 12):
+                c.set(px, 14, fog_mid)
+                c.set(px, 15, fog_hi)
+                c.set(px, 16, fog_mid)
 
+    # 6. Character Choreography (150 frames, bit-for-bit seamless!)
     bob_lumei = bob_offset(f, period=30, phase=0)
     bob_lulu = bob_offset(f, period=30, phase=15)
     sprout_sway = 1 if (f % 30) < 15 else 0
 
+    lumei_front = True
     lumei_x, lumei_y = 20, 8 + bob_lumei
-    lulu_x, lulu_y = 43, 9 + bob_lulu
-    lumei_mood, lulu_mood = "happy", "chill"
-    lumei_walk, lulu_walk = 0, 0
+    lumei_mood = "blink" if (f % 50) in (10, 11) else "happy"
+    lumei_walk = 0
+    lumei_look = 0
 
-    if 20 <= f < 46:
-        lulu_x = lerp_i(43, 70, ease_in_out((f - 20) / 24))
+    lulu_mode = "front"  # "front", "receding", "gone"
+    lulu_x, lulu_y = 43, 9 + bob_lulu
+    lulu_mood = "blink" if (f % 50) in (36, 37) else "chill"
+    lulu_walk = 0
+    lulu_cx, lulu_foot_y, lulu_scale, lulu_fog = 51, 29, 1.0, 0.0
+
+    # Act 2 (f=16..45): Lulu turns away & runs into the fog, shrinking & fading away!
+    if 16 <= f < 46:
+        t = (f - 16) / 30.0
+        lulu_mode = "receding" if t < 0.96 else "gone"
         lulu_walk = 1 if (f % 4 < 2) else 2
-        lumei_mood = "startled" if f >= 34 else "happy"
-    elif 46 <= f < 84:
-        lulu_x = 70
-        lumei_mood = "squint"
-        lumei_walk = 1 if (f % 6 < 3) else 2
-        if f < 64:
-            lumei_x = lerp_i(20, 38, ease_in_out((f - 46) / 18))
-            draw_question(c, lumei_x + 7, lumei_y - 5)
+        e = ease_in_out(t)
+        lulu_cx = lerp_i(51, vx, e)
+        lulu_foot_y = lerp_i(29, vy + 3, e)
+        lulu_scale = 1.0 - 0.72 * e
+        lulu_fog = min(1.0, max(0.0, (t - 0.10) / 0.85))
+        if f >= 30:
+            lumei_mood = "startled"
+            lumei_y = 8 - (1 if (30 <= f < 34) else 0)
+            if 32 <= f < 44:
+                draw_exclaim(c, lumei_x + 15, lumei_y - 1)
+
+    # Act 3 (f=46..90): Lumei turns away & chases forward into the fog (camera follows her!)
+    elif 46 <= f < 90:
+        lulu_mode = "gone"
+        lumei_front = False
+        if f < 52:
+            t = ease_in_out((f - 46) / 6.0)
+            lumei_x = lerp_i(20, 26, t)
+            lumei_y = 9
+            lumei_walk = 1 if (f % 4 < 2) else 2
         else:
-            lumei_x = lerp_i(38, 22, ease_in_out((f - 64) / 18))
-            draw_question(c, lumei_x + 7, lumei_y - 5)
-    elif 84 <= f < 118:
-        lumei_x = 22
-        if f < 102:
-            lulu_x = lerp_i(70, 37, ease_in_out((f - 84) / 18))
+            lumei_x = 26
+            lumei_walk = 1 if (f % 6 < 3) else 2
+            lumei_y = 9 - (1 if (f % 6 in (1, 4)) else 0)
+            # Subtle dust/mist step puffs kicking up behind her feet as she walks away!
+            if f % 6 in (0, 3):
+                px_d = lumei_x + (5 if f % 6 == 0 else 10)
+                c.set(px_d, 30, fog_hi)
+                c.set(px_d + 1, 30, fog_mid)
+            if 62 <= f < 80:
+                draw_question(c, lumei_x + 15, lumei_y - 2)
+
+    # Act 4 (f=90..111): Lumei stops & looks around LEFT then RIGHT in the fog!
+    elif 90 <= f < 111:
+        lulu_mode = "gone"
+        lumei_front = False
+        lumei_x, lumei_y = 26, 9 + bob_lumei
+        if f < 100:
+            lumei_look = -1  # Looks LEFT!
+            draw_question(c, lumei_x - 4, lumei_y - 1)
+        else:
+            lumei_look = 1   # Looks RIGHT!
+            draw_question(c, lumei_x + 15, lumei_y - 1)
+
+    # Act 5 (f=111..136): BOO! Lulu leaps in from off-screen RIGHT to surprise Lumei!
+    elif 111 <= f < 136:
+        lulu_mode = "front"
+        lumei_x = 26
+        if f < 122:
+            t = (f - 111) / 11.0
+            lulu_x = lerp_i(66, 41, ease_in_out(t))
+            lulu_y = 9 - int(round(5.0 * math.sin(math.pi * t)))
+            lulu_mood = "happy"
             lulu_walk = 1 if (f % 4 < 2) else 2
-            lumei_mood = "startled" if f < 96 else "delighted"
-            if f < 96:
-                draw_exclaim(c, lumei_x + 7, lumei_y - 5)
+            if f < 113:
+                lumei_front = False
+                lumei_look = 1
+                lumei_y = 9
+            else:
+                # Lumei spins around startled & leaps straight up in surprise!
+                lumei_front = True
+                lumei_mood = "startled"
+                jt = (f - 113) / 9.0
+                lumei_y = 8 - int(round(4.0 * math.sin(math.pi * jt)))
+                draw_exclaim(c, lumei_x + 15, max(2, lumei_y - 1))
         else:
-            lulu_x = 37
+            # Both laugh & share floating hearts!
+            lulu_x, lulu_y = 41, 9 - (1 if (f % 6 < 3) else 0)
+            lumei_front = True
+            lumei_y = 8 - (1 if ((f + 3) % 6 < 3) else 0)
             lumei_mood, lulu_mood = "delighted", "happy"
-            draw_heart(c, 37, 8 - (f - 102) // 4)
-    elif 118 <= f < 138:
-        lumei_x = lerp_i(22, 20, ease_in_out((f - 118) / 18))
-        lulu_x = lerp_i(37, 43, ease_in_out((f - 118) / 18))
+            draw_heart(c, 39, 9 - (f - 122) // 4)
+            if f >= 127:
+                draw_heart(c, 33, 10 - (f - 127) // 4)
+
+    # Act 6 (f=136..150): Smooth walk back to establishing positions (matches f=0!)
+    elif 136 <= f < 150:
+        t = ease_in_out((f - 136) / 14.0)
+        lumei_front = True
+        lumei_x = lerp_i(26, 20, t)
+        lumei_y = 8 + bob_lumei
+        lumei_mood = "happy"
         lumei_walk = 1 if (f % 4 < 2) else 2
+        lulu_mode = "front"
+        lulu_x = lerp_i(41, 43, t)
+        lulu_y = 9 + bob_lulu
+        lulu_mood = "happy" if f < 144 else "chill"
         lulu_walk = 2 if (f % 4 < 2) else 1
 
-    draw_lumei_hi(c, lumei_x, lumei_y, mood=lumei_mood, sprout_sway=sprout_sway, walk_step=lumei_walk)
+    # Depth-ordered character rendering: receding Lulu first (further away), then foreground Lumei/Lulu
+    if lulu_mode == "receding":
+        draw_lulu_back_scaled(c, lulu_cx, lulu_foot_y, lulu_scale, lulu_fog, walk_step=lulu_walk)
+
+    if lumei_front:
+        draw_lumei_hi(c, lumei_x, lumei_y, mood=lumei_mood, sprout_sway=sprout_sway, walk_step=lumei_walk)
+    else:
+        draw_lumei_back_hi(c, lumei_x, lumei_y, walk_step=lumei_walk, look_dir=lumei_look, sprout_sway=sprout_sway)
+
     if is_night:
         draw_lantern(c, lumei_x + 14, lumei_y + 13, f)
-    draw_lulu_hi(c, lulu_x, lulu_y, mood=lulu_mood, walk_step=lulu_walk)
 
+    if lulu_mode == "front":
+        draw_lulu_hi(c, lulu_x, lulu_y, mood=lulu_mood, walk_step=lulu_walk)
+
+    # Foreground wispy fog ribbons drifting across the lens
     m_fg1 = wrap_pos(4, 2, f, WIDTH, direction=1)
     m_fg2 = wrap_pos(32, 3, f, WIDTH, direction=-1)
-    for offset, y_row, col in [(m_fg1, 18, fog_mid), (m_fg1 + 26, 22, fog_hi), (m_fg2, 25, fog_hi)]:
+    for offset, y_row, col in [(m_fg1, 20, fog_mid), (m_fg2, 26, fog_hi)]:
         for seg in (0, 32):
             bx = (offset + seg) % WIDTH
-            for dx in range(18):
-                c.set((bx + dx) % WIDTH, y_row, col)
-                if 2 <= dx <= 15:
-                    c.set((bx + dx) % WIDTH, y_row + 1, col)
+            for dx in range(16):
+                px = (bx + dx) % WIDTH
+                c.set(px, y_row, col)
+                if 3 <= dx <= 12:
+                    c.set(px, y_row + 1, col)
     return c.img
 
 
