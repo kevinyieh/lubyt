@@ -760,6 +760,9 @@ def draw_lumei_hi(
     elif mood == "blink":
         c.hline(hx + 5, oy + 8, 3, C["eye"])
         c.hline(hx + 10, oy + 8, 3, C["eye"])
+    elif mood == "sleep":
+        c.hline(hx + 5, oy + 7, 3, C["mouth_line"])
+        c.hline(hx + 10, oy + 7, 3, C["mouth_line"])
     elif mood in ("startled", "guilty"):
         c.rect(hx + 5, oy + 6, 3, 3, C["white"])
         c.rect(hx + 6, oy + 7, 2, 2, C["eye"])
@@ -779,6 +782,8 @@ def draw_lumei_hi(
     if mood == "spicy":
         c.hline(hx + 8, oy + 10, 3, C["smile_dark"])
         c.set(hx + 9, oy + 9, C["smile_dark"])
+    elif mood == "sleep":
+        c.hline(hx + 8, oy + 10, 2, C["mouth_line"])
     elif mood == "chomp":
         c.rect(hx + 8, oy + 9, 4, 3, C["smile_dark"])
         c.hline(hx + 9, oy + 11, 2, C["smile_tongue"])
@@ -1993,29 +1998,29 @@ def draw_closeup_sleeping_bed(f: int) -> Image.Image:
     c.vline(52, 2, 10, C["basket_dark"])
     c.hline(44, 6, 18, C["basket_dark"])
 
-    # Wooden headboard & fluffy white pillows behind their zoomed-in heads!
+    # Wooden headboard & soft twilight-tinted pillows (gives crisp contrast for Lumei's white bonnet lace!)
     c.rect(14, 13, 48, 9, (68, 44, 34, 255))
     c.hline(14, 13, 48, (96, 64, 48, 255))
     # Left pillow (under Lumei) & Right pillow (under Lulu)
-    c.rect(16, 14, 21, 9, (226, 232, 244, 255))
-    c.hline(17, 14, 19, C["white"])
-    c.rect(39, 14, 22, 9, (226, 232, 244, 255))
-    c.hline(40, 14, 20, C["white"])
+    c.rect(16, 14, 21, 9, (148, 156, 188, 255))
+    c.hline(17, 14, 19, (182, 190, 218, 255))
+    c.rect(39, 14, 22, 9, (148, 156, 188, 255))
+    c.hline(40, 14, 20, (182, 190, 218, 255))
 
     # Gentle breathing rhythm (period 30 -> 5 exact cycles)
     breath = bob_offset(f, period=30, phase=0)
     lulu_breath = bob_offset(f, period=30, phase=15)
 
-    # Story beats inside the 15-second seamless close-up:
-    # 0..44:  Peaceful sleeping, Lulu's snooze bubble inflates!
-    # 45..64: Bubble POPS! Lulu snores & rolls slightly right, tugging the blanket down 1px on Lumei
-    # 65..96: Lumei cracks sleepy-spicy eyes open, tugs blanket back up & snuggles into Lulu's cheek!
-    # 97..134: Both smile happily in their sleep with rising floating hearts!
-    # 135..149: Settle seamlessly back to f=0!
-    lumei_x = 18
-    lulu_x = 40
-    lumei_eye = "sleep"
-    lulu_eye = "sleep"
+    # Story beats inside the 15-second seamless cozy bedroom loop:
+    # 0..45:  Peaceful sleeping, Lulu's snooze bubble inflates!
+    # 46..65: Bubble POPS! Lulu snores & rolls slightly right, tugging the blanket down 2px on Lumei
+    # 66..97: Lumei cracks sleepy-spicy eyes open, tugs blanket back up & snuggles into Lulu!
+    # 98..133: Both smile happily in their sleep with rising floating hearts!
+    # 134..149: Settle seamlessly back to f=0!
+    lumei_x = 20
+    lulu_x = 41
+    lumei_mood = "sleep"
+    lulu_mood = "sleep"
     bubble_size = 0
     blanket_y = 22 + breath
     lumei_blanket_drop = 0
@@ -2026,97 +2031,33 @@ def draw_closeup_sleeping_bed(f: int) -> Image.Image:
         # POP! Lulu rolls slightly right, tugging Lumei's blanket slightly!
         if f < 52:
             for dx, dy in [(-2, -1), (2, -1), (0, 2), (-1, -2)]:
-                c.set(47 + dx, 18 + dy, C["white"])
-        lulu_x = lerp_i(40, 42, ease_in_out(min(1.0, (f - 46) / 10)))
+                c.set(48 + dx, 18 + dy, C["white"])
+        lulu_x = lerp_i(41, 43, ease_in_out(min(1.0, (f - 46) / 10)))
         lumei_blanket_drop = 2
     elif 66 <= f < 98:
         # Lumei cracks adorable sleepy-spicy eyes open, yanks blanket back & snuggles right up to Lulu!
-        lumei_eye = "spicy" if f < 82 else "happy"
+        lumei_mood = "spicy" if f < 82 else "delighted"
         lumei_blanket_drop = 2 if f < 78 else 0
-        lumei_x = lerp_i(18, 23, ease_in_out(max(0.0, (f - 76) / 16)))
-        lulu_x = lerp_i(42, 39, ease_in_out(max(0.0, (f - 76) / 16)))
-        lulu_eye = "happy" if f >= 86 else "sleep"
+        lumei_x = lerp_i(20, 25, ease_in_out(max(0.0, (f - 76) / 16)))
+        lulu_x = lerp_i(43, 40, ease_in_out(max(0.0, (f - 76) / 16)))
+        lulu_mood = "happy" if f >= 86 else "sleep"
     elif 98 <= f < 134:
         # Snuggled together smiling happily in their sleep -> floating hearts!
         t_ret = ease_in_out(max(0.0, (f - 118) / 16))
-        lumei_x = lerp_i(23, 18, t_ret)
-        lulu_x = lerp_i(39, 40, t_ret)
-        lumei_eye = "happy" if f < 126 else "sleep"
-        lulu_eye = "happy" if f < 126 else "sleep"
+        lumei_x = lerp_i(25, 20, t_ret)
+        lulu_x = lerp_i(40, 41, t_ret)
+        lumei_mood = "delighted" if f < 126 else "sleep"
+        lulu_mood = "happy" if f < 126 else "sleep"
         if f < 120:
             draw_heart(c, 37, 11 - (f - 98) // 5)
             if f >= 106:
                 draw_heart(c, 31, 10 - (f - 106) // 5)
 
-    # --- ZOOMED-IN CLOSE-UP LUMEI HEAD (~18w x 17h) ---
-    lx, ly = lumei_x, 8 + breath
-    # Sprout + cream halo + sleek blush bonnet
-    c.set(lx + 6, ly - 2, C["sprout_hi"])
-    c.set(lx + 7, ly - 2, C["sprout_hi"])
-    c.set(lx + 9, ly - 2, C["sprout_hi"])
-    c.set(lx + 10, ly - 2, C["sprout_hi"])
-    c.set(lx + 8, ly - 1, C["sprout_green"])
-    c.hline(lx + 6, ly, 5, C["halo_cream"])
-    c.set(lx + 8, ly, C["orange_main"])
-    c.hline(lx + 3, ly + 1, 11, C["bonnet_pink"])
-    c.rect(lx + 2, ly + 2, 13, 4, C["bonnet_pink"])
-    c.rect(lx + 1, ly + 4, 4, 10, C["bonnet_pink"])
-    c.set(lx + 5, ly + 1, C["bonnet_dot"])
-    c.set(lx + 11, ly + 1, C["bonnet_dot"])
-    for dx, dy in [(4, 3), (6, 3), (8, 3), (10, 3), (12, 3), (3, 4), (13, 4), (2, 6), (2, 8), (2, 10)]:
-        c.set(lx + dx, ly + dy, C["bonnet_ruffle"])
-    c.rect(lx + 1, ly + 4, 3, 3, C["gold_main"])
-    c.set(lx + 2, ly + 5, C["gold_dark"])
-    # Large high-fidelity golden face!
-    c.hline(lx + 5, ly + 4, 9, C["gold_hi"])
-    c.rect(lx + 4, ly + 5, 11, 9, C["gold_main"])
-    c.vline(lx + 15, ly + 7, 6, C["gold_main"])
-    c.hline(lx + 4, ly + 13, 11, C["gold_shade"])
-    # Rosy cheeks
-    c.rect(lx + 5, ly + 10, 3, 2, C["cheek_angry"] if lumei_eye == "spicy" else C["cheek_peach"])
-    c.rect(lx + 13, ly + 10, 2, 2, C["cheek_angry"] if lumei_eye == "spicy" else C["cheek_peach"])
-    # Expressive close-up eyes
-    if lumei_eye == "spicy":
-        c.hline(lx + 6, ly + 6, 3, C["mouth_line"])
-        c.rect(lx + 6, ly + 7, 3, 2, C["eye"])
-        c.set(lx + 6, ly + 7, C["white"])
-        c.hline(lx + 11, ly + 6, 3, C["mouth_line"])
-        c.rect(lx + 11, ly + 7, 3, 2, C["eye"])
-        c.set(lx + 11, ly + 7, C["white"])
-        c.hline(lx + 9, ly + 11, 3, C["smile_dark"])
-    elif lumei_eye == "happy":
-        c.set(lx + 6, ly + 8, C["eye"]); c.set(lx + 7, ly + 7, C["eye"]); c.set(lx + 8, ly + 8, C["eye"])
-        c.set(lx + 11, ly + 8, C["eye"]); c.set(lx + 12, ly + 7, C["eye"]); c.set(lx + 13, ly + 8, C["eye"])
-        c.hline(lx + 9, ly + 10, 3, C["smile_dark"]); c.set(lx + 10, ly + 11, C["smile_tongue"])
-    else:
-        # Peaceful curved sleeping lashes!
-        c.set(lx + 6, ly + 8, C["mouth_line"]); c.hline(lx + 7, ly + 9, 2, C["mouth_line"])
-        c.hline(lx + 11, ly + 9, 2, C["mouth_line"]); c.set(lx + 13, ly + 8, C["mouth_line"])
-        c.hline(lx + 9, ly + 11, 2, C["mouth_line"])
-
-    # --- ZOOMED-IN CLOSE-UP LULU HEAD (~20w x 17h) ---
-    ux, uy = lulu_x, 8 + lulu_breath
-    draw_tangerine_hi(c, ux + 7, uy - 2)
-    c.rect(ux + 2, uy + 2, 3, 3, C["gold_main"]); c.set(ux + 3, uy + 3, C["gold_dark"])
-    c.rect(ux + 15, uy + 2, 3, 3, C["gold_main"]); c.set(ux + 16, uy + 3, C["gold_dark"])
-    c.hline(ux + 5, uy + 1, 10, C["gold_hi"])
-    c.rect(ux + 3, uy + 2, 14, 5, C["gold_main"])
-    c.rect(ux + 1, uy + 7, 18, 7, C["gold_main"])
-    c.vline(ux + 18, uy + 7, 7, C["gold_shade"])
-    # Big plush peach-orange muzzle
-    c.hline(ux + 4, uy + 7, 11, C["snout_hi"])
-    c.rect(ux + 2, uy + 8, 15, 5, C["snout_main"])
-    c.hline(ux + 4, uy + 8, 11, C["snout_hi"])
-    c.hline(ux + 3, uy + 13, 13, C["snout_shade"])
-    if lulu_eye == "happy":
-        c.set(ux + 4, uy + 6, C["eye"]); c.set(ux + 5, uy + 5, C["eye"]); c.set(ux + 6, uy + 6, C["eye"])
-        c.set(ux + 12, uy + 6, C["eye"]); c.set(ux + 13, uy + 5, C["eye"]); c.set(ux + 14, uy + 6, C["eye"])
-        c.hline(ux + 8, uy + 11, 3, C["mouth_line"])
-        c.set(ux + 7, uy + 10, C["mouth_line"]); c.set(ux + 11, uy + 10, C["mouth_line"])
-    else:
-        c.hline(ux + 4, uy + 6, 3, C["mouth_line"])
-        c.hline(ux + 12, uy + 6, 3, C["mouth_line"])
-        c.rect(ux + 8, uy + 11, 2, 1, C["smile_dark"])
+    # Consistent on-model high-res Lumei & Lulu tucked right up to their chins under the blanket!
+    lx, ly = lumei_x, 9 + breath
+    ux, uy = lulu_x, 9 + lulu_breath
+    draw_lumei_hi(c, lx, ly, mood=lumei_mood, sprout_sway=1 if (f % 30) < 15 else 0)
+    draw_lulu_hi(c, ux, uy, mood=lulu_mood)
 
     # Growing translucent cartoon snooze bubble from Lulu!
     if bubble_size == 1:
