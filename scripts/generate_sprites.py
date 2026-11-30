@@ -108,9 +108,9 @@ C = {
     "snout_hi": (252, 184, 102, 255),
     "snout_shade": (214, 114, 38, 255),
     "mouth_line": (136, 68, 28, 255),
-    # Lumei's rosy blush, angry blush & happy smile
-    "cheek_peach": (246, 146, 116, 255),
-    "cheek_angry": (255, 64, 76, 255),
+    # Lumei's soft warm apricot blush & happy smile (gentle peach, never Pikachu red!)
+    "cheek_peach": (248, 178, 112, 255),
+    "cheek_angry": (244, 144, 112, 255),
     "smile_dark": (110, 36, 44, 255),
     "smile_tongue": (224, 102, 112, 255),
     "anger_red": (255, 58, 68, 255),
@@ -722,10 +722,10 @@ def draw_lumei_hi(
     c.vline(hx + 14, oy + 7, 3, C["gold_main"])
     c.set(hx + 14, oy + 10, C["gold_shade"])
 
-    # Rosy cheeks
+    # Subtle soft apricot cheek blush (delicate 2x1 glow, never chunky red Pikachu dots)
     cheek = C["cheek_angry"] if mood in ("spicy", "guilty") else C["cheek_peach"]
-    c.rect(hx + 4, oy + 9, 3, 2, cheek)
-    c.rect(hx + 12, oy + 9, 2, 2, cheek)
+    c.hline(hx + 5, oy + 9, 2, cheek)
+    c.hline(hx + 12, oy + 9, 2, cheek)
 
     # Big Expressive Chibi Eyes
     if sunglasses:
