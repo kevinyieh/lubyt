@@ -739,14 +739,17 @@ def draw_lumei_hi(
                 c.set(gx, oy + 6, C["shades_glint"])
                 c.set(gx, oy + 7, C["shades_glint"])
     elif mood == "spicy":
+        # Expressive angled brows cleanly above bright white-sclera eyes (glaring toward Lulu!)
         c.hline(hx + 5, oy + 5, 2, C["mouth_line"])
         c.set(hx + 7, oy + 6, C["mouth_line"])
-        c.rect(hx + 5, oy + 6, 3, 2, C["eye"])
-        c.set(hx + 5, oy + 6, C["white"])
+        c.rect(hx + 5, oy + 7, 3, 2, C["white"])
+        c.set(hx + 7, oy + 7, C["eye"])
+        c.hline(hx + 6, oy + 8, 2, C["eye"])
         c.hline(hx + 11, oy + 5, 2, C["mouth_line"])
         c.set(hx + 10, oy + 6, C["mouth_line"])
-        c.rect(hx + 10, oy + 6, 3, 2, C["eye"])
-        c.set(hx + 10, oy + 6, C["white"])
+        c.rect(hx + 10, oy + 7, 3, 2, C["white"])
+        c.set(hx + 12, oy + 7, C["eye"])
+        c.hline(hx + 11, oy + 8, 2, C["eye"])
     elif mood == "delighted":
         c.set(hx + 5, oy + 7, C["eye"])
         c.set(hx + 6, oy + 6, C["eye"])
@@ -766,17 +769,23 @@ def draw_lumei_hi(
     elif mood in ("startled", "guilty"):
         c.rect(hx + 5, oy + 6, 3, 3, C["white"])
         c.rect(hx + 6, oy + 7, 2, 2, C["eye"])
+        c.set(hx + 6, oy + 7, C["white"])
         c.rect(hx + 10, oy + 6, 3, 3, C["white"])
         c.rect(hx + 11, oy + 7, 2, 2, C["eye"])
+        c.set(hx + 11, oy + 7, C["white"])
         if mood == "guilty":
             c.vline(hx + 14, oy + 4, 2, C["tear_blue"])
     else:
+        # Bright, symmetric 3x3 glossy chibi eyes with crisp white sclera & catchlight!
+        iris_soft = (72, 46, 36, 255)
         c.rect(hx + 5, oy + 6, 3, 3, C["white"])
         c.rect(hx + 6, oy + 6, 2, 3, C["eye"])
         c.set(hx + 6, oy + 6, C["white"])
+        c.set(hx + 7, oy + 8, iris_soft)
+        c.rect(hx + 10, oy + 6, 3, 3, C["white"])
         c.rect(hx + 11, oy + 6, 2, 3, C["eye"])
         c.set(hx + 11, oy + 6, C["white"])
-        c.set(hx + 11, oy + 7, C["white"])
+        c.set(hx + 12, oy + 8, iris_soft)
 
     # Mouth
     if mood == "spicy":
