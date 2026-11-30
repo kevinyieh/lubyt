@@ -3635,17 +3635,492 @@ def render_thunderstorm_hail(f: int, is_night: bool) -> Image.Image:
 # ---------------------------------------------------------------------------
 # 12. WINDY (High-Res Batch 1): Day Kite & Gust Rescue | Night Bonnet Hero Lulu!
 # ---------------------------------------------------------------------------
-def render_windy(f: int, is_night: bool) -> Image.Image:
-    c = Canvas()
-    if is_night:
-        c.gradient_v((6, 14, 28, 255), (12, 26, 44, 255), 0, 28)
-        draw_stars(c, f, dense=False)
-        draw_moon(c, 57, 2)
-    else:
-        c.gradient_v((26, 72, 114, 255), (56, 118, 152, 255), 0, 28)
-        draw_sun(c, 57, 5, f)
+def draw_lumei_pan_scaled(
+    c: Canvas,
+    ox: int,
+    oy: int,
+    scale: float,
+    turn_stage: str,  # "front", "turn", "back"
+    *,
+    mood: str = "startled",
+    sprout_sway: int = 0,
+) -> None:
+    """
+    Continuously scaled & orbiting Lumei for single-take camera pan into her
+    over-the-shoulder POV (scale 1.0 -> 1.38, front -> side-peek -> back-of-head).
+    """
+    if abs(scale - 1.0) < 0.01 and turn_stage == "front":
+        draw_lumei_hi(c, ox, oy, mood=mood, lean_x=1 if mood == "squint" else 0, sprout_sway=sprout_sway)
+        return
 
-    draw_meadow(c, is_night=is_night)
+    # Draw on an offscreen 22x28 sprite canvas (Lumei anchored at local (3, 5))
+    w0, h0 = 22, 28
+    tmp = Canvas(bg=(0, 0, 0, 0))
+    tmp.img = Image.new("RGBA", (w0, h0), (0, 0, 0, 0))
+    tmp.px = tmp.img.load()
+
+    # Temporarily draw into `tmp` using a tiny proxy matching Canvas API
+    class _MiniCanvas:
+        def __init__(self, img):
+            self.img = img
+            self.px = img.load()
+            self.w, self.h = img.size
+
+        def set(self, x: int, y: int, col: RGBA) -> None:
+            if 0 <= x < self.w and 0 <= y < self.h:
+                self.px[x, y] = col
+
+        def rect(self, x: int, y: int, w: int, h: int, col: RGBA) -> None:
+            for dy in range(h):
+                for dx in range(w):
+                    self.set(x + dx, y + dy, col)
+
+        def hline(self, x: int, y: int, length: int, col: RGBA) -> None:
+            for dx in range(length):
+                self.set(x + dx, y, col)
+
+        def vline(self, x: int, y: int, length: int, col: RGBA) -> None:
+            for dy in range(length):
+                self.set(x, y + dy, col)
+
+    mc = _MiniCanvas(tmp.img)
+    local_ox, local_oy = 3, 5
+    if turn_stage == "front":
+        draw_lumei_hi(mc, local_ox, local_oy, mood=mood, sprout_sway=sprout_sway)
+    elif turn_stage == "turn":
+        draw_lumei_back_hi(mc, local_ox, local_oy, look_dir=1, sprout_sway=sprout_sway)
+    else:
+        draw_lumei_back_hi(mc, local_ox, local_oy, look_dir=0, sprout_sway=sprout_sway)
+
+    sw = max(8, int(round(w0 * scale)))
+    sh = max(10, int(round(h0 * scale)))
+    scaled = tmp.img if (sw == w0 and sh == h0) else tmp.img.resize((sw, sh), Image.Resampling.NEAREST)
+    spx = scaled.load()
+
+    # Anchor sprite so local (local_ox, local_oy) maps cleanly to (ox, oy)
+    x0 = ox - int(round(local_ox * scale))
+    y0 = oy - int(round(local_oy * scale))
+    for dy in range(sh):
+        gy = y0 + dy
+        for dx in range(sw):
+            gx = x0 + dx
+            if gx < 20 and gy < 12:
+                continue
+            r, g, b, a = spx[dx, dy]
+            if a > 0:
+                c.set(gx, gy, (r, g, b, a))
+
+
+def draw_lulu_kite_scaled(
+    c: Canvas,
+    cx: int,
+    cy: int,
+    scale: float,
+    sky_fade: float,
+    f: int,
+) -> None:
+    """
+    Dangling Lulu clinging to the runaway diamond kite, scaled smoothly with
+    nearest-neighbor pixel clarity & fading softly into the distant blue sky!
+    """
+    if sky_fade >= 0.99 or scale <= 0.10:
+        return
+
+    w0, h0 = 20, 34
+    tmp = Image.new("RGBA", (w0, h0), (0, 0, 0, 0))
+    px = tmp.load()
+
+    def s(x: int, y: int, col: RGBA) -> None:
+        if 0 <= x < w0 and 0 <= y < h0:
+            px[x, y] = col
+
+    def rect(x: int, y: int, w: int, h: int, col: RGBA) -> None:
+        for dy in range(h):
+            for dx in range(w):
+                s(x + dx, y + dy, col)
+
+    def hl(x: int, y: int, length: int, col: RGBA) -> None:
+        for dx in range(length):
+            s(x + dx, y, col)
+
+    # 1. Bold Red & Gold Diamond Kite at top (y=0..8, extra crisp when downscaled!)
+    hl(11, 0, 3, C["kite_red"])
+    hl(10, 1, 5, C["kite_red"]); hl(11, 1, 3, C["kite_gold"])
+    hl(9, 2, 7, C["kite_gold"]); hl(11, 2, 3, C["kite_red"])
+    hl(9, 3, 7, C["kite_red"]); hl(11, 3, 3, C["kite_gold"])
+    hl(10, 4, 5, C["kite_red"])
+    hl(11, 5, 3, C["kite_gold"])
+    # Fluttering kite tail streaming left in the wind
+    wob = 1 if (f % 6 < 3) else 0
+    hl(7, 4 + wob, 3, C["kite_string"])
+    hl(5, 5 - wob, 2, C["kite_red"])
+    hl(3, 5 + wob, 2, C["kite_gold"])
+    hl(1, 6 - wob, 2, C["kite_red"])
+
+    # 2. Taut white kite string down to Lulu's raised paws (y=6..12)
+    for sy in range(6, 13):
+        s(12 - (sy - 6) // 3, sy, C["white"])
+        s(11 - (sy - 6) // 3, sy, C["kite_string"])
+
+    # 3. Dangling Lulu clinging on for dear life (y=12..33)!
+    # Raised golden paws gripping the string
+    rect(8, 12, 4, 2, C["gold_hi"])
+    # Plump tangerine bobbing on his head
+    s(10, 12, C["stem_green"])
+    hl(9, 13, 3, C["orange_main"]); s(9, 13, C["orange_hi"])
+    hl(8, 14, 5, C["orange_main"]); hl(9, 15, 3, C["orange_dark"])
+    # Ears & chubby golden pear head
+    rect(3, 16, 3, 3, C["gold_main"]); rect(14, 16, 3, 3, C["gold_main"])
+    hl(6, 15, 8, C["gold_hi"])
+    rect(4, 16, 12, 4, C["gold_main"])
+    rect(2, 20, 16, 4, C["gold_main"])
+    hl(3, 24, 14, C["gold_shade"])
+    # Golden torso
+    rect(4, 25, 12, 3, C["gold_main"])
+    # Iconic bright orange-coral strawberry shorts
+    rect(3, 27, 14, 4, C["shorts_main"])
+    hl(4, 27, 12, C["shorts_hi"])
+    hl(3, 30, 14, C["shorts_dark"])
+    for sx, sy in [(5, 28), (10, 28), (14, 28), (8, 29)]:
+        s(sx, sy, C["shorts_seed"])
+    # Wildly kicking dangling little yellow feet!
+    kick = 1 if (f % 4 < 2) else 0
+    rect(4, 31 - kick, 4, 3, C["gold_main"])
+    rect(12, 30 + kick, 4, 3, C["gold_main"])
+
+    sw = max(3, int(round(w0 * scale)))
+    sh = max(5, int(round(h0 * scale)))
+    scaled = tmp.resize((sw, sh), Image.Resampling.NEAREST)
+    spx = scaled.load()
+
+    x0 = cx - sw // 2
+    y0 = cy - sh // 2
+    alpha_scale = max(0.0, min(1.0, 1.0 - sky_fade))
+    for dy in range(sh):
+        gy = y0 + dy
+        for dx in range(sw):
+            gx = x0 + dx
+            if gx < 20 and gy < 12:
+                continue
+            r, g, b, a = spx[dx, dy]
+            if a > 0:
+                c.set(gx, gy, (r, g, b, int(round(a * alpha_scale))))
+
+
+def _draw_bg_tree(c: Canvas, tx: int, base_y: int, scale: float, is_pine: bool, sway: int) -> None:
+    """Crisp atmospheric background tree (pine or rounded oak) that scales & sways during camera orbit."""
+    if tx < -12 or tx > WIDTH + 12:
+        return
+    trunk_h = max(2, int(round(3.5 * scale)))
+    trunk_w = max(1, int(round(1.5 * scale)))
+    bark = (74, 52, 38, 255)
+    fol_dark = (28, 76, 56, 255)
+    fol_mid = (42, 102, 68, 255)
+    fol_hi = (64, 132, 82, 255)
+
+    for dy in range(trunk_h):
+        py = base_y - dy
+        for dx in range(trunk_w):
+            px = tx - trunk_w // 2 + dx
+            if not (px < 20 and py < 12):
+                c.set(px, py, bark)
+
+    if is_pine:
+        ch = max(5, int(round(8.5 * scale)))
+        cw = max(2, int(round(3.5 * scale)))
+        for dy in range(ch):
+            py = base_y - trunk_h - dy
+            frac = 1.0 - dy / float(max(1, ch))
+            # Tiered pine silhouette
+            tier_notch = 0.78 if (dy % max(2, ch // 3) == 0 and dy > 0) else 1.0
+            hw = max(0, int(round(cw * frac * tier_notch)))
+            s_off = sway if dy > ch // 2 else 0
+            for dx in range(-hw, hw + 1):
+                px = tx + dx + s_off
+                if not (px < 20 and py < 12):
+                    col = fol_hi if dx <= -max(1, hw // 2) else (fol_dark if dx >= max(1, hw // 2) else fol_mid)
+                    c.set(px, py, col)
+    else:
+        # Rounded leafy meadow tree swaying in the wind
+        rx = max(2, int(round(3.5 * scale)))
+        ry = max(2, int(round(3.0 * scale)))
+        cy = base_y - trunk_h - ry + 1
+        for dy in range(-ry, ry + 1):
+            for dx in range(-rx, rx + 1):
+                if (dx * dx) / float(rx * rx + 0.3) + (dy * dy) / float(ry * ry + 0.3) <= 1.0:
+                    px = tx + dx + (sway if dy < 0 else 0)
+                    py = cy + dy
+                    if not (px < 20 and py < 12):
+                        col = fol_hi if (dx < 0 and dy < 0) else (fol_dark if (dx > 0 and dy > 0) else fol_mid)
+                        c.set(px, py, col)
+
+
+def render_windy_day_pov(f: int) -> Image.Image:
+    """
+    Single-Take 3D Camera Orbit & Zoom-In Windy Day (150 frames, ZERO hard cuts, seamless!):
+      - f=0..21:   Meadow wide shot (cam_p=0.0) — Lumei & Lulu squint on a tree-lined meadow
+                   with the sun at upper-left-center (x=26, y=5) as Lulu holds the kite.
+      - f=22..33:  Mega gust lifts clinging Lulu + kite straight up off the meadow grass!
+      - f=34..57:  CONTINUOUS 3D CAMERA ORBIT (panning left & zooming in behind Lumei!):
+                   * Sun sweeps dramatically across the sky (x=26 -> 58, y=5 -> 9)!
+                   * Rolling distant hills pan right (+28px) & drop as camera tilts skyward.
+                   * Multi-layer background trees sweep right (+48px) AND zoom larger (1.0x -> 1.45x)!
+                   * Foreground grass tufts zip rapidly right (+72px) for true 3D parallax!
+                   * Camera smoothly orbits behind Lumei (front -> side turn -> back-of-head, 1.0x -> 1.40x)
+                     while continuously tracking rising Lulu + kite!
+      - f=58..111: Over-the-Shoulder Lumei POV (cam_p=1.0) — Lulu + kite slowly fly higher,
+                   shrink & disappear into the deep blue sky!
+      - f=112..120: Classic cartoon star twinkle (*) as Lulu vanishes; Lumei droops (?).
+      - f=121..137: CONTINUOUS REVERSE ORBIT & ZOOM-OUT (cam_p: 1.0 -> 0.0) — sun, trees,
+                    hills & Lumei smoothly rotate right back to the meadow while Lulu parachutes down!
+      - f=138..149: Soft landing back on his spot & smooth settle to f=0 (f=150 == f=0).
+    """
+    c = Canvas()
+    bob_lumei = bob_offset(f, period=30, phase=0)
+    bob_lulu = bob_offset(f, period=30, phase=10)
+    orange_jiggle = 1 if (f % 15) < 7 else 0
+
+    # 1. Continuous camera orbit/pan/zoom parameter cam_p in [0.0, 1.0] (ZERO hard cuts!)
+    if f < 34:
+        cam_p = 0.0
+    elif f < 58:
+        cam_p = ease_in_out((f - 34) / 24.0)
+    elif f < 121:
+        cam_p = 1.0
+    elif f < 138:
+        cam_p = 1.0 - ease_in_out((f - 121) / 17.0)
+    else:
+        cam_p = 0.0
+
+    # 2. Sky gradient & horizon smoothly tilt upward as we zoom in behind Lumei!
+    sky_top = _lerp_rgb((26, 72, 114, 255), (16, 52, 118, 255), cam_p)
+    sky_bot = _lerp_rgb((56, 118, 152, 255), (68, 134, 184, 255), cam_p)
+    meadow_y = int(round(27.0 + 3.0 * cam_p))  # 27 (meadow wide) -> 30 (horizon sliver!)
+    c.gradient_v(sky_top, sky_bot, 0, meadow_y, bands=6)
+
+    # Sun shifts dramatically across the sky as the camera rotates/pans left around Lumei!
+    sun_x = int(round(31.0 + 27.0 * cam_p))  # 31 (clear sky between Lumei & kite) -> 58 (far right!)
+    sun_y = int(round(3.0 + 6.0 * cam_p))    # 3 -> 9 (slight tilt shift)
+    draw_sun(c, sun_x, sun_y, f)
+
+    # Sky clouds rotate smoothly rightward (+34px) & scroll down into frame as camera tilts skyward!
+    cloud_drop = int(round((1.0 - cam_p) * -10.0))
+    cloud_span = WIDTH + 16
+    for cx0, cy0, spd in [(6, 5, 1), (36, 11, 1), (-18, 8, 2), (20, 16, 2)]:
+        # Combine gentle wind drift (exact 150f wrap) + camera rotation parallax!
+        wind_dx = (spd * cloud_span * f) // NUM_FRAMES
+        cx = int(round(cx0 + 34.0 * cam_p + wind_dx)) % cloud_span - 8
+        cy = cy0 + cloud_drop
+        if 0 <= cy < meadow_y - 4:
+            for dx in range(6):
+                px = cx + 1 + dx
+                if not (px < 20 and cy < 12):
+                    c.set(px, cy, C["cloud_white"])
+            for dx in range(8):
+                px = cx + dx
+                if not (px < 20 and cy + 1 < 12):
+                    c.set(px, cy + 1, C["cloud_light"])
+
+    # 3. Parallax Layer A: Distant Rolling Hills rotating rightward (+26px)!
+    hill_col = (44, 102, 76, 255)
+    hill_hi = (58, 124, 86, 255)
+    hill_shift = 26.0 * cam_p
+    for x in range(WIDTH):
+        wx = x - hill_shift
+        h_bump = int(round(2.0 + 1.8 * math.sin(wx * 0.11) + 1.0 * math.cos(wx * 0.06)))
+        hy = meadow_y - max(1, h_bump)
+        for y in range(hy, meadow_y):
+            if not (x < 20 and y < 12):
+                c.set(x, y, hill_hi if y == hy else hill_col)
+
+    # 4. Parallax Layer B: Background Trees rotating rightward (+48px) AND zooming in (1.0x -> 1.45x)!
+    # World positions chosen so trees at x=4, 34, 60 frame the meadow at f=0, then sweep unmistakably
+    # right across the screen as new trees rotate in from the left!
+    tree_sway = 1 if (f % 10 < 5) else 0
+    tree_scale = 1.0 + 0.45 * cam_p
+    for wx, is_pine in [(-44, True), (-20, False), (4, True), (34, False), (60, True)]:
+        tx = int(round(wx + 48.0 * cam_p))
+        _draw_bg_tree(c, tx, meadow_y, tree_scale, is_pine, tree_sway)
+
+    # 5. Smoothly tilting meadow ground + fast-parallax foreground grass tufts (+72px)!
+    for y in range(meadow_y, HEIGHT):
+        dy = y - meadow_y
+        if dy == 0:
+            col = _lerp_rgb(C["grass_day_hi"], (62, 128, 76, 255), cam_p)
+        elif dy == 1:
+            col = _lerp_rgb(C["grass_day_mid"], (38, 94, 52, 255), cam_p)
+        else:
+            col = C["grass_day_dark"]
+        c.hline(0, y, WIDTH, col)
+
+    for gx0 in (-62, -40, -18, 6, 28, 52):
+        gx = int(round(gx0 + 72.0 * cam_p))
+        if 0 <= gx < WIDTH and meadow_y + 1 < HEIGHT:
+            c.set(gx, meadow_y, (108, 184, 96, 255))
+            c.set(gx + 1, meadow_y + 1, C["grass_day_dark"])
+
+    # Wind streaks smoothly angle upward as camera tilts into the sky!
+    gust_heavy = 20 <= f < 116
+    for row_y, offset, length in [(4, 0, 11), (10, 18, 13), (17, 34, 10), (24, 10, 12)]:
+        wx = wrap_pos(offset, 15, f, WIDTH, direction=1)
+        extra = 4 if gust_heavy else 0
+        for dx in range(length + extra):
+            px = (wx + dx) % WIDTH
+            py = row_y - int(round(cam_p * (dx / 4.5)))
+            if 0 <= py < meadow_y and not (px < 20 and py < 12):
+                col = C["wind_streak"] if dx >= length - 3 else C["wind_dim"]
+                c.set(px, py, col)
+
+    # 6. Continuous Lulu + Kite trajectory (tracked seamlessly from meadow -> sky -> twinkle -> landing!)
+    if f < 22:
+        lulu_x, lulu_y = 43, 9 + bob_lulu
+        kite_pos = (36 + (1 if (f % 6 < 3) else 0), 2 + (1 if (f % 10 < 5) else 0))
+        for i in range(1, 14):
+            sx = lerp_i(lulu_x + 4, kite_pos[0] + 2, i / 14.0)
+            sy = lerp_i(lulu_y + 12, kite_pos[1] + 4, i / 14.0)
+            if not (sx < 20 and sy < 12):
+                c.set(sx, sy, C["kite_string"])
+        draw_kite(c, kite_pos[0], kite_pos[1], f)
+        draw_lulu_hi(c, lulu_x, lulu_y, mood="squint", lean_x=1, orange_shift=orange_jiggle)
+    elif f < 34:
+        # Liftoff! Gust yanks kite & startled Lulu straight up off the meadow grass!
+        t = ease_in_out((f - 22) / 12.0)
+        lulu_x = lerp_i(43, 45, t)
+        lulu_y = lerp_i(9, 2, t)
+        kite_pos = (lerp_i(37, 46, t), lerp_i(2, -3, t))
+        for i in range(1, 14):
+            sx = lerp_i(lulu_x + 5, kite_pos[0] + 2, i / 14.0)
+            sy = lerp_i(lulu_y + 10, kite_pos[1] + 4, i / 14.0)
+            if not (sx < 20 and sy < 12):
+                c.set(sx, sy, C["kite_string"])
+        draw_kite(c, kite_pos[0], kite_pos[1], f)
+        draw_lulu_hi(c, lulu_x, lulu_y, mood="startled", lean_x=1, orange_shift=orange_jiggle, walk_step=1 if (f % 4 < 2) else 2)
+        if f < 31:
+            draw_exclaim(c, lulu_x - 3, max(1, lulu_y))
+    elif f < 58:
+        # Camera smoothly orbits left & zooms in behind Lumei while keeping rising Lulu continuously in frame!
+        t = ease_in_out((f - 34) / 24.0)
+        lx_sky = lerp_i(52, 38, t)
+        ly_sky = lerp_i(9, 18, t) - int(round(2.5 * math.sin(math.pi * t)))
+        lulu_scale = 0.90 - 0.26 * t
+        draw_lulu_kite_scaled(c, lx_sky, ly_sky, lulu_scale, 0.0, f)
+    elif f < 112:
+        # Lumei Over-the-Shoulder POV: Lulu + kite slowly fly higher, shrink & fade into deep blue sky!
+        t_fly = (f - 58) / 54.0
+        e = ease_in_out(t_fly)
+        lx_sky = lerp_i(38, 46, e)
+        sway_y = int(round(1.6 * math.sin(t_fly * math.pi * 3.5)))
+        ly_sky = lerp_i(18, 4, e) + sway_y
+        lulu_scale = 0.64 - 0.50 * e
+        sky_fade = max(0.0, (t_fly - 0.64) / 0.36)
+        draw_lulu_kite_scaled(c, lx_sky, ly_sky, lulu_scale, sky_fade, f)
+    elif f < 121:
+        # Crisp cartoon star twinkle (*) against deep blue sky (cleanly left of shifted sun at x=58!)
+        tw = f - 112
+        tx, ty = 46, 4
+        c.set(tx, ty, C["white"])
+        if tw in (1, 2, 3, 4, 5):
+            r = 2 if tw in (2, 3, 4) else 1
+            for d in range(1, r + 1):
+                col = C["white"] if d == 1 else C["sun_core"]
+                c.set(tx - d, ty, col); c.set(tx + d, ty, col)
+                c.set(tx, ty - d, col); c.set(tx, ty + d, col)
+        if tw in (2, 3):
+            c.set(tx - 1, ty - 1, C["sun_core"]); c.set(tx + 1, ty - 1, C["sun_core"])
+            c.set(tx - 1, ty + 1, C["sun_core"]); c.set(tx + 1, ty + 1, C["sun_core"])
+    elif f < 138:
+        # Reverse camera orbit: Lulu gently re-emerges parachuting down with kite as world rotates back!
+        t = ease_in_out((f - 121) / 17.0)
+        lx_sky = lerp_i(46, 51, t)
+        ly_sky = lerp_i(4, 13, t)
+        lulu_scale = 0.16 + 0.74 * t
+        sky_fade = max(0.0, 0.85 * (1.0 - t * 2.2))
+        draw_lulu_kite_scaled(c, lx_sky, ly_sky, lulu_scale, sky_fade, f)
+    else:
+        # Soft meadow landing & smooth settle back to f=0!
+        t = ease_in_out((f - 138) / 12.0)
+        lulu_x = 43
+        lulu_y = lerp_i(7, 9, min(1.0, (f - 138) / 5.0)) + (1 if f in (143, 144) else 0)
+        if f >= 147:
+            lulu_y = 9 + bob_lulu
+        kite_pos = (lerp_i(45, 37, t), lerp_i(1, 3, t))
+        for i in range(1, 14):
+            sx = lerp_i(lulu_x + 4, kite_pos[0] + 2, i / 14.0)
+            sy = lerp_i(lulu_y + 12, kite_pos[1] + 4, i / 14.0)
+            if not (sx < 20 and sy < 12):
+                c.set(sx, sy, C["kite_string"])
+        draw_kite(c, kite_pos[0], kite_pos[1], f)
+        lulu_m = "dizzy" if f < 143 else ("chill" if f < 147 else "squint")
+        draw_lulu_hi(c, lulu_x, lulu_y, mood=lulu_m, lean_x=0 if f < 147 else 1, orange_shift=orange_jiggle)
+
+    # 7. Continuous foreground Lumei orbiting & zooming in smoothly with cam_p!
+    t_x = cam_p ** 1.35
+    t_y = cam_p ** 0.75
+    droop = 1 if (112 <= f < 122) else 0
+    lumei_ox = int(round(20.0 + (10.0 - 20.0) * t_x))
+    lumei_oy = int(round((8.0 + bob_lumei * (1.0 - cam_p)) + (18.0 - 8.0) * t_y)) + droop
+    lumei_scale = 1.0 + 0.42 * cam_p
+
+    if cam_p < 0.28:
+        turn_stage = "front"
+    elif cam_p < 0.56:
+        turn_stage = "turn"
+    else:
+        turn_stage = "back"
+
+    if f < 22 or f >= 147:
+        l_mood = "squint"
+    elif f < 58:
+        l_mood = "startled"
+    elif f >= 134:
+        l_mood = "delighted"
+    else:
+        l_mood = "happy"
+
+    sprout_sway = 1 if (f % 6 < 3) else 0 if cam_p > 0.5 else 1
+    draw_lumei_pan_scaled(
+        c, lumei_ox, lumei_oy, lumei_scale, turn_stage,
+        mood=l_mood, sprout_sway=sprout_sway,
+    )
+
+    # Expressive HUD-safe reaction cues beside Lumei
+    if 34 <= f < 46:
+        draw_exclaim(c, lumei_ox + 16, max(12, lumei_oy))
+    elif 58 <= f < 74:
+        draw_exclaim(c, 31, 15)
+    elif 92 <= f < 112:
+        dy_s = (f - 92) // 6
+        c.set(31, 19 + dy_s, C["tear_blue"])
+        c.set(31, 20 + dy_s, C["white"])
+    elif 113 <= f < 122:
+        draw_question(c, 31, 16)
+
+    # 8. Swirling leaves rushing continuously across the entire single-take shot!
+    spin = (f // 3) % 2
+    for x0, y0, phase, col_key in WIND_LEAVES_64:
+        lx = wrap_pos(x0, 10, f, WIDTH, direction=1)
+        swirl_y = int(round(2.5 * wave_sin(f, cycles=5, phase=phase)))
+        ly = (wrap_pos(y0, 3, f, HEIGHT, direction=1) + swirl_y) % HEIGHT
+        if lx < 20 and ly < 12:
+            continue
+        col = C[col_key]
+        c.set(lx, ly, col)
+        if spin == 0 and not ((lx + 1) % WIDTH < 20 and ly < 12):
+            c.set((lx + 1) % WIDTH, ly, col)
+        elif spin != 0 and not ((lx + 1) % WIDTH < 20 and (ly + 1) % HEIGHT < 12):
+            c.set((lx + 1) % WIDTH, (ly + 1) % HEIGHT, col)
+    return c.img
+
+
+def render_windy(f: int, is_night: bool) -> Image.Image:
+    if not is_night:
+        return render_windy_day_pov(f)
+
+    c = Canvas()
+    c.gradient_v((6, 14, 28, 255), (12, 26, 44, 255), 0, 28)
+    draw_stars(c, f, dense=False)
+    draw_moon(c, 57, 2)
+    draw_meadow(c, is_night=True)
 
     gust_heavy = 22 <= f <= 74
     for row_y, offset, length in [(4, 0, 11), (10, 18, 13), (17, 34, 10), (24, 10, 12)]:
@@ -3659,84 +4134,7 @@ def render_windy(f: int, is_night: bool) -> Image.Image:
     bob_lulu = bob_offset(f, period=30, phase=10)
     orange_jiggle = 1 if (f % 15) < 7 else 0
 
-    if not is_night:
-        # DAY: Runaway Kite & Mega Gust Blows Lulu OFF-SCREEN -> Lumei Rescues Him!
-        lumei_x, lumei_y = 20, 8 + bob_lumei
-        lulu_x, lulu_y = 43, 9 + bob_lulu
-        lumei_mood, lulu_mood = "squint", "squint"
-        lumei_lean, lulu_lean = 1, 1
-        lumei_walk, lulu_walk = 0, 0
-        lulu_has_tang = True
-        loose_tang: Optional[Tuple[int, int]] = None
-        kite_pos: Optional[Tuple[int, int]] = (36 + (1 if (f % 6 < 3) else 0), 2 + (1 if (f % 10 < 5) else 0))
-        kite_attached = True
-
-        if 24 <= f < 46:
-            # Kite snaps & whips off-screen right; Lulu & tangerine blow OFF-SCREEN right!
-            kite_attached = False
-            kt = min(1.0, (f - 24) / 12)
-            kite_pos = (lerp_i(37, 70, kt), lerp_i(3, -4, kt))
-            lulu_has_tang = False
-            t = ease_in_out((f - 24) / 22)
-            lulu_x = lerp_i(43, 70, t)
-            lulu_y = 9 - int(round(5 * math.sin(math.pi * t)))
-            lulu_mood = "startled" if f < 34 else "dizzy"
-            lulu_walk = 1 if (f % 4 < 2) else 2
-            tx = lerp_i(50, 72, ease_in_out((f - 24) / 14))
-            ty = 6 - int(round(4 * math.sin(math.pi * min(1.0, (f - 24) / 14))))
-            loose_tang = (tx, ty)
-            lumei_mood = "startled"
-            lumei_x = lerp_i(20, 26, ease_in_out((f - 24) / 22))
-        elif 46 <= f < 64:
-            kite_pos = None
-            lulu_x, lulu_has_tang = 72, False
-            if f < 52:
-                lumei_x, lumei_mood = 26, "startled"
-                draw_exclaim(c, lumei_x + 7, lumei_y - 6)
-            else:
-                lumei_x = lerp_i(26, 70, ease_in_out((f - 52) / 12))
-                lumei_mood = "spicy"
-                lumei_walk = 1 if (f % 4 < 2) else 2
-        elif 64 <= f < 76:
-            # Empty windswept stage beat!
-            kite_pos = None
-            lumei_x, lulu_x, lulu_has_tang = 72, 72, False
-        elif 76 <= f < 116:
-            kite_pos = None
-            t = ease_in_out((f - 76) / 38)
-            lumei_x = lerp_i(68, 20, t)
-            lulu_x = lerp_i(86, 43, t)
-            lumei_mood = "spicy"
-            lulu_mood = "dizzy" if f < 106 else "chill"
-            lumei_lean, lulu_lean = 0, 0
-            lumei_walk = 1 if (f % 4 < 2) else 2
-            lulu_walk = 2 if (f % 4 < 2) else 1
-            lulu_has_tang = f >= 108
-            if not lulu_has_tang:
-                rt = ease_in_out(max(0.0, (f - 88) / 20))
-                loose_tang = (lerp_i(68, 50, rt), lerp_i(24, 6, rt) - int(round(3 * math.sin(math.pi * rt))))
-        elif 116 <= f < 136:
-            kite_pos = None if f < 130 else (36, 2)
-            kite_attached = f >= 130
-            lumei_mood = "spicy"
-            lulu_mood = "blink" if f < 124 else "chill"
-            lumei_lean, lulu_lean = 0, 0
-            draw_anger_steam(c, lumei_x + 7, lumei_y - 4, f)
-
-        if kite_pos is not None:
-            if kite_attached:
-                # Diagonal kite string from Lulu's paw up to kite
-                for i in range(1, 14):
-                    sx = lerp_i(lulu_x + 3, kite_pos[0] + 2, i / 14.0)
-                    sy = lerp_i(lulu_y + 13, kite_pos[1] + 4, i / 14.0)
-                    c.set(sx, sy, C["kite_string"])
-            draw_kite(c, kite_pos[0], kite_pos[1], f)
-
-        draw_lumei_hi(c, lumei_x, lumei_y, mood=lumei_mood, lean_x=lumei_lean, sprout_sway=1, walk_step=lumei_walk)
-        draw_lulu_hi(c, lulu_x, lulu_y, mood=lulu_mood, lean_x=lulu_lean, orange_shift=orange_jiggle, has_tangerine=lulu_has_tang, walk_step=lulu_walk)
-        if loose_tang is not None:
-            draw_tangerine_hi(c, loose_tang[0], loose_tang[1])
-    else:
+    if True:
         # NIGHT: Heroic Lulu Chases Lumei's Blown-Off Pink Bonnet OFF-SCREEN & Saves It!
         lumei_x, lumei_y = 20, 8 + bob_lumei
         lulu_x, lulu_y = 43, 9 + bob_lulu
