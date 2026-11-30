@@ -2044,8 +2044,13 @@ def draw_closeup_sleeping_bed(f: int) -> Image.Image:
         lulu_x = lerp_i(41, 43, ease_in_out(min(1.0, (f - 46) / 10)))
         lumei_blanket_drop = 2
     elif 66 <= f < 98:
-        # Lumei cracks adorable sleepy-spicy eyes open, yanks blanket back & snuggles right up to Lulu!
-        lumei_mood = "spicy" if f < 82 else "delighted"
+        # Lumei wakes up wide-eyed, pulls her blanket back up with bright happy eyes & snuggles into Lulu!
+        if f < 72:
+            lumei_mood = "startled"
+        elif f < 88:
+            lumei_mood = "happy"
+        else:
+            lumei_mood = "delighted"
         lumei_blanket_drop = 2 if f < 78 else 0
         lumei_x = lerp_i(20, 25, ease_in_out(max(0.0, (f - 76) / 16)))
         lulu_x = lerp_i(43, 40, ease_in_out(max(0.0, (f - 76) / 16)))
