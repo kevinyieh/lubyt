@@ -17,7 +17,7 @@ on:
         required: false
         default: "auto"
       debug_time_of_day:
-        description: "Optional time of day override (auto, day, night)"
+        description: "Optional time of day override (auto, day, night, bedtime)"
         required: false
         default: "auto"
       debug_temp:

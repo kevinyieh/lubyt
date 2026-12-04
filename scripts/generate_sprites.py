@@ -38,6 +38,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 from PIL import Image, ImageDraw
 
+from bedtime_sprites import BEDTIME_STATES, build_bedtime_renderers
 from holiday_sprites import HOLIDAY_STATES, build_holiday_renderers
 
 # ---------------------------------------------------------------------------
@@ -77,6 +78,7 @@ def _build_state_list() -> Tuple[str, ...]:
                 out.append(f"{w}_{tod}_cold")
             else:
                 out.append(f"{w}_{tod}")
+    out.extend(BEDTIME_STATES)
     out.extend(HOLIDAY_STATES)
     return tuple(out)
 
@@ -2099,22 +2101,34 @@ def draw_closeup_sleeping_bed(f: int) -> Image.Image:
 
 
 def render_overcast(f: int, is_night: bool) -> Image.Image:
-    if is_night:
-        return draw_closeup_sleeping_bed(f)
-
-    # DAY: High-Res Cloud-Gazing Nap & Spicy Wake-Up Cuddle!
+    # DAY: Cloud-Gazing Nap & Spicy Wake-Up Cuddle!
+    # EVENING (sunset -> 11pm, non-bedtime): Cozy Overcast Evening Lantern & Phone Chill!
     c = Canvas()
-    c.gradient_v((64, 78, 98, 255), (96, 112, 134, 255), 0, 28)
-    draw_meadow(c, is_night=False)
-
-    c1 = wrap_pos(0, 1, f, WIDTH, direction=1)
-    c2 = wrap_pos(16, 1, f, WIDTH, direction=1)
-    c3 = wrap_pos(34, 1, f, WIDTH, direction=1)
-    c4 = wrap_pos(50, 1, f, WIDTH, direction=1)
-    c.rect(0, 0, WIDTH, 4, C["cloud_gray"])
-    for cx in (c1, c2, c3, c4):
-        draw_fluffy_cloud(c, cx, 2, C["cloud_light"], C["cloud_gray"])
-        draw_fluffy_cloud(c, (cx + 8) % WIDTH, 5, C["cloud_gray"], C["cloud_mid"])
+    if is_night:
+        c.gradient_v((16, 22, 38, 255), (28, 36, 58, 255), 0, 28)
+        draw_meadow(c, is_night=True)
+        c.rect(0, 0, WIDTH, 4, C["cloud_night"])
+        c1 = wrap_pos(0, 1, f, WIDTH, direction=1)
+        c2 = wrap_pos(16, 1, f, WIDTH, direction=1)
+        c3 = wrap_pos(34, 1, f, WIDTH, direction=1)
+        c4 = wrap_pos(50, 1, f, WIDTH, direction=1)
+        for cx in (c1, c2, c3, c4):
+            draw_fluffy_cloud(c, cx, 2, C["cloud_mid"], C["cloud_dark"])
+            draw_fluffy_cloud(c, (cx + 8) % WIDTH, 5, C["cloud_dark"], C["cloud_night"])
+        # Warm glowing evening park lantern on the meadow!
+        draw_lantern(c, 59, 24, f)
+        draw_lantern(c, 7, 24, f)
+    else:
+        c.gradient_v((64, 78, 98, 255), (96, 112, 134, 255), 0, 28)
+        draw_meadow(c, is_night=False)
+        c1 = wrap_pos(0, 1, f, WIDTH, direction=1)
+        c2 = wrap_pos(16, 1, f, WIDTH, direction=1)
+        c3 = wrap_pos(34, 1, f, WIDTH, direction=1)
+        c4 = wrap_pos(50, 1, f, WIDTH, direction=1)
+        c.rect(0, 0, WIDTH, 4, C["cloud_gray"])
+        for cx in (c1, c2, c3, c4):
+            draw_fluffy_cloud(c, cx, 2, C["cloud_light"], C["cloud_gray"])
+            draw_fluffy_cloud(c, (cx + 8) % WIDTH, 5, C["cloud_gray"], C["cloud_mid"])
 
     bob_lumei = bob_offset(f, period=30, phase=0)
     bob_lulu = bob_offset(f, period=30, phase=15)
@@ -2122,40 +2136,74 @@ def render_overcast(f: int, is_night: bool) -> Image.Image:
 
     lumei_x, lumei_y = 20, 8 + bob_lumei
     lulu_x, lulu_y = 43, 9 + bob_lulu
-    lumei_mood, lulu_mood = "happy", "sleep"
+    lumei_mood = "happy"
+    lulu_mood = "chill" if is_night else "sleep"
     lumei_walk = 0
+    lulu_phone = False
 
-    if 6 <= f < 46:
-        lulu_mood = "sleep"
-        lumei_mood = "happy" if f < 30 else "squint"
-        zt = (f - 6) % 20
-        draw_zzz(c, lulu_x + 15, 5 - zt // 5)
-    elif 46 <= f < 78:
-        lumei_mood = "spicy"
-        if f < 62:
-            lumei_x = lerp_i(20, 31, ease_in_out((f - 46) / 16))
-            lumei_walk = 1 if (f % 4 < 2) else 2
-            lulu_mood = "sleep"
-        else:
+    if is_night:
+        # Evening non-bedtime story: Lulu doomscrolls his glowing phone under the evening lantern ->
+        # Lumei notices, trots over to peek & playfully nudges him -> Lulu puts phone down & they cuddle!
+        if 6 <= f < 46:
+            lulu_phone = True
+            lulu_mood = "chill"
+            lumei_mood = "blink" if (f % 30 in (10, 11)) else "happy"
+        elif 46 <= f < 78:
+            lulu_phone = f < 66
+            if f < 62:
+                lumei_x = lerp_i(20, 31, ease_in_out((f - 46) / 16))
+                lumei_walk = 1 if (f % 4 < 2) else 2
+                lumei_mood = "happy"
+            else:
+                lumei_x = 31
+                lumei_y = 8 - (1 if (f % 4 < 2) else 0)
+                lumei_mood = "happy"
+                lulu_mood = "startled" if f < 70 else "happy"
+                if f < 70:
+                    draw_exclaim(c, lulu_x + 8, lulu_y - 6)
+        elif 78 <= f < 118:
             lumei_x = 31
-            lumei_y = 8 - (1 if (f % 4 < 2) else 0)
-            lulu_mood = "startled"
-            draw_exclaim(c, lulu_x + 8, lulu_y - 6)
-    elif 78 <= f < 118:
-        lumei_x = 31
-        lulu_x = lerp_i(43, 39, ease_in_out((f - 78) / 10)) if f < 108 else lerp_i(39, 43, ease_in_out((f - 108) / 10))
-        lumei_mood, lulu_mood = "delighted", "happy"
-        if 86 <= f < 112:
-            draw_heart(c, 39, 7 - (f - 86) // 6)
-    elif 118 <= f < 136:
-        lumei_x = lerp_i(31, 20, ease_in_out((f - 118) / 18))
-        lumei_walk = 1 if (f % 4 < 2) else 2
-        lumei_mood = "happy"
-        lulu_mood = "chill" if f < 128 else "sleep"
+            lulu_x = lerp_i(43, 39, ease_in_out((f - 78) / 10)) if f < 108 else lerp_i(39, 43, ease_in_out((f - 108) / 10))
+            lumei_mood, lulu_mood = "delighted", "happy"
+            if 86 <= f < 112:
+                draw_heart(c, 39, 7 - (f - 86) // 6)
+        elif 118 <= f < 136:
+            lumei_x = lerp_i(31, 20, ease_in_out((f - 118) / 18))
+            lumei_walk = 1 if (f % 4 < 2) else 2
+            lumei_mood = "happy"
+            lulu_mood = "chill"
+    else:
+        if 6 <= f < 46:
+            lulu_mood = "sleep"
+            lumei_mood = "happy" if f < 30 else "squint"
+            zt = (f - 6) % 20
+            draw_zzz(c, lulu_x + 15, 5 - zt // 5)
+        elif 46 <= f < 78:
+            lumei_mood = "spicy"
+            if f < 62:
+                lumei_x = lerp_i(20, 31, ease_in_out((f - 46) / 16))
+                lumei_walk = 1 if (f % 4 < 2) else 2
+                lulu_mood = "sleep"
+            else:
+                lumei_x = 31
+                lumei_y = 8 - (1 if (f % 4 < 2) else 0)
+                lulu_mood = "startled"
+                draw_exclaim(c, lulu_x + 8, lulu_y - 6)
+        elif 78 <= f < 118:
+            lumei_x = 31
+            lulu_x = lerp_i(43, 39, ease_in_out((f - 78) / 10)) if f < 108 else lerp_i(39, 43, ease_in_out((f - 108) / 10))
+            lumei_mood, lulu_mood = "delighted", "happy"
+            if 86 <= f < 112:
+                draw_heart(c, 39, 7 - (f - 86) // 6)
+        elif 118 <= f < 136:
+            lumei_x = lerp_i(31, 20, ease_in_out((f - 118) / 18))
+            lumei_walk = 1 if (f % 4 < 2) else 2
+            lumei_mood = "happy"
+            lulu_mood = "chill" if f < 128 else "sleep"
 
     draw_lumei_hi(c, lumei_x, lumei_y, mood=lumei_mood, sprout_sway=sprout_sway, walk_step=lumei_walk)
-    draw_lulu_hi(c, lulu_x, lulu_y, mood=lulu_mood)
-    if 48 <= f < 74:
+    draw_lulu_hi(c, lulu_x, lulu_y, mood=lulu_mood, holding_phone=lulu_phone, phone_glow=(f % 6 < 3))
+    if not is_night and 48 <= f < 74:
         draw_anger_steam(c, lumei_x + 6, lumei_y - 3, f)
     return c.img
 
@@ -3191,19 +3239,34 @@ def draw_closeup_snow_window(f: int) -> Image.Image:
 
 
 def render_snow(f: int, is_night: bool) -> Image.Image:
-    if is_night:
-        return draw_closeup_snow_window(f)
-
-    # DAY: High-Res Escalating Snowball Fight & Off-Screen Chase!
+    # DAY & EVENING (Sunset-11pm): High-Res Escalating Snowball Fight & Off-Screen Chase!
     c = Canvas()
-    c.gradient_v((52, 86, 128, 255), (96, 134, 174, 255), 0, 28)
+    if is_night:
+        c.gradient_v((10, 18, 42, 255), (24, 42, 78, 255), 0, 28)
+        draw_stars(c, f, dense=False)
+        draw_moon(c, 55, 3)
+        # Warm glowing evening snow-lantern on the left (well below 20x12 HUD)
+        c.vline(7, 23, 5, C["lantern_frame"])
+        c.rect(5, 21, 5, 4, C["lantern_frame"])
+        c.rect(6, 22, 3, 2, C["lantern_core"])
+        c.set(7, 22, C["white"])
+        c.set(4, 22, C["lantern_glow"]); c.set(10, 22, C["lantern_glow"])
+        c.set(7, 20, C["lantern_glow"]); c.set(7, 25, C["lantern_glow"])
 
-    c.rect(0, 28, WIDTH, 4, C["snow_ground"])
-    c.hline(0, 28, WIDTH, C["snow_bright"])
-    c.hline(0, 30, WIDTH, C["snow_shadow"])
-    c.hline(0, 31, WIDTH, C["snow_shadow"])
-    c.hline(6, 27, 16, C["snow_ground"])
-    c.hline(38, 27, 18, C["snow_ground"])
+        c.rect(0, 28, WIDTH, 4, C["snow_night_ground"])
+        c.hline(0, 28, WIDTH, C["snow_mid"])
+        c.hline(0, 30, WIDTH, C["snow_night_shadow"])
+        c.hline(0, 31, WIDTH, C["snow_night_shadow"])
+        c.hline(6, 27, 16, C["snow_night_ground"])
+        c.hline(38, 27, 18, C["snow_night_ground"])
+    else:
+        c.gradient_v((52, 86, 128, 255), (96, 134, 174, 255), 0, 28)
+        c.rect(0, 28, WIDTH, 4, C["snow_ground"])
+        c.hline(0, 28, WIDTH, C["snow_bright"])
+        c.hline(0, 30, WIDTH, C["snow_shadow"])
+        c.hline(0, 31, WIDTH, C["snow_shadow"])
+        c.hline(6, 27, 16, C["snow_ground"])
+        c.hline(38, 27, 18, C["snow_ground"])
 
     bob_lumei = bob_offset(f, period=30, phase=0)
     bob_lulu = bob_offset(f, period=30, phase=15)
@@ -3430,10 +3493,8 @@ def draw_closeup_storm_blanket(f: int) -> Image.Image:
 
 
 def render_thunderstorm(f: int, is_night: bool) -> Image.Image:
-    if is_night:
-        return draw_closeup_storm_blanket(f)
-
-    # DAY: Outdoor Wooden Park Shelter — Overconfident Lulu Leaps Under the Roof!
+    # DAY & EVENING (sunset -> 11pm, non-bedtime): Outdoor Wooden Park Shelter Lightning Leap!
+    # (Nighttime evening adds a dark midnight sky + glowing hanging lantern inside the shelter!)
     flash_1 = f in (30, 31, 34)
     flash_2 = f in (82, 83, 86)
     is_flashing = flash_1 or flash_2
@@ -3441,22 +3502,28 @@ def render_thunderstorm(f: int, is_night: bool) -> Image.Image:
     shiver_2 = 82 <= f <= 94
 
     c = Canvas()
-    if is_flashing:
-        c.gradient_v((102, 114, 152, 255), (62, 76, 112, 255), 0, 29)
+    if is_night:
+        if is_flashing:
+            c.gradient_v((72, 84, 126, 255), (42, 54, 92, 255), 0, 29)
+        else:
+            c.gradient_v((10, 14, 28, 255), (18, 26, 48, 255), 0, 29)
     else:
-        c.gradient_v((34, 46, 68, 255), (56, 72, 98, 255), 0, 29)
+        if is_flashing:
+            c.gradient_v((102, 114, 152, 255), (62, 76, 112, 255), 0, 29)
+        else:
+            c.gradient_v((34, 46, 68, 255), (56, 72, 98, 255), 0, 29)
 
     # Wet stormy park grass ground + puddles on right
-    c.hline(0, 28, WIDTH, (42, 74, 58, 255))
-    c.rect(0, 29, WIDTH, 3, (26, 46, 44, 255))
+    c.hline(0, 28, WIDTH, (24, 46, 42, 255) if is_night else (42, 74, 58, 255))
+    c.rect(0, 29, WIDTH, 3, (14, 26, 30, 255) if is_night else (26, 46, 44, 255))
     # Rain puddle outside the shelter on the right
-    c.hline(50, 29, 12, (82, 134, 178, 255))
+    c.hline(50, 29, 12, (52, 86, 128, 255) if is_night else (82, 134, 178, 255))
     if f % 10 < 5:
         c.set(53, 28, C["rain_bright"])
         c.set(59, 28, C["rain_bright"])
 
-    cloud_top = (104, 118, 156, 255) if is_flashing else C["cloud_dark"]
-    cloud_bot = (146, 162, 198, 255) if is_flashing else C["cloud_mid"]
+    cloud_top = (104, 118, 156, 255) if is_flashing else (C["cloud_night"] if is_night else C["cloud_dark"])
+    cloud_bot = (146, 162, 198, 255) if is_flashing else (C["cloud_dark"] if is_night else C["cloud_mid"])
     draw_storm_canopy(c, f, cloud_top, cloud_bot)
 
     # Blazing outdoor lightning bolts striking outside on the right
@@ -3472,12 +3539,12 @@ def render_thunderstorm(f: int, is_night: bool) -> Image.Image:
             c.set(bx, by, C["bolt_core"])
 
     # Cozy Wooden Park Shelter / Gazebo (x=21..51 — clear of 20x12 upper-left HUD!)
-    wood_hi = (176, 114, 68, 255)
-    wood_mid = (132, 78, 44, 255)
-    wood_dark = (84, 46, 26, 255)
-    roof_hi = (196, 108, 66, 255)
-    roof_mid = (154, 72, 42, 255)
-    roof_dark = (96, 42, 24, 255)
+    wood_hi = (148, 94, 56, 255) if is_night else (176, 114, 68, 255)
+    wood_mid = (104, 60, 34, 255) if is_night else (132, 78, 44, 255)
+    wood_dark = (64, 34, 18, 255) if is_night else (84, 46, 26, 255)
+    roof_hi = (162, 86, 52, 255) if is_night else (196, 108, 66, 255)
+    roof_mid = (122, 56, 34, 255) if is_night else (154, 72, 42, 255)
+    roof_dark = (74, 32, 18, 255) if is_night else (96, 42, 24, 255)
 
     # Back wall posts, railing & dry wooden shelter deck (drawn behind characters)
     c.rect(22, 8, 2, 20, wood_mid)
@@ -3491,6 +3558,10 @@ def render_thunderstorm(f: int, is_night: bool) -> Image.Image:
     # Dry wooden shelter floor
     c.hline(21, 28, 30, wood_hi)
     c.hline(21, 29, 30, wood_dark)
+    # Warm glowing lantern hanging under the evening shelter eaves!
+    if is_night:
+        c.vline(36, 7, 2, wood_dark)
+        draw_lantern(c, 36, 9, f)
 
     bob = bob_offset(f, period=30, phase=0)
     shiver = (1 if (f % 2 == 0) else 0) if (shiver_1 or shiver_2) else 0
@@ -4249,6 +4320,7 @@ SCENE_RENDERERS: Dict[str, Callable[[int], Image.Image]] = {
     "windy_day": lambda f: render_windy(f, is_night=False),
     "windy_night": lambda f: render_windy(f, is_night=True),
 }
+SCENE_RENDERERS.update(build_bedtime_renderers(sys.modules[__name__]))
 SCENE_RENDERERS.update(build_holiday_renderers(sys.modules[__name__]))
 
 
@@ -4444,6 +4516,43 @@ def build_holiday_review_sheet(state_frames: Dict[str, List[Image.Image]], scale
     return out_path
 
 
+def build_bedtime_review_sheet(state_frames: Dict[str, List[Image.Image]], scale: int = 4) -> Path:
+    """High-res 4-beat storyboard sheet across all 12 bedtime states + 3 updated non-bedtime evenings."""
+    PREVIEWS_DIR.mkdir(parents=True, exist_ok=True)
+    review_states = ("overcast_night", "snow_night", "thunderstorm_night") + BEDTIME_STATES
+    sample_indices = [0, 32, 74, 102]
+    pad = 8
+    label_h = 16
+    cell_w = WIDTH * scale
+    cell_h = HEIGHT * scale
+    cols = len(sample_indices)
+    rows = len(review_states)
+    sheet_w = pad + cols * (cell_w + pad)
+    sheet_h = pad + rows * (cell_h + label_h + pad)
+
+    sheet = Image.new("RGB", (sheet_w, sheet_h), (12, 14, 22))
+    draw = ImageDraw.Draw(sheet)
+
+    for r_idx, st in enumerate(review_states):
+        y_top = pad + r_idx * (cell_h + label_h + pad)
+        for c_idx, f_idx in enumerate(sample_indices):
+            x_left = pad + c_idx * (cell_w + pad)
+            draw.text((x_left, y_top), f"{st} (f={f_idx})", fill=(232, 238, 248))
+            upscaled = state_frames[st][f_idx].convert("RGB").resize(
+                (cell_w, cell_h), Image.Resampling.NEAREST
+            )
+            sheet.paste(upscaled, (x_left, y_top + label_h))
+            draw.rectangle(
+                [x_left, y_top + label_h, x_left + 20 * scale - 1, y_top + label_h + 12 * scale - 1],
+                outline=(120, 140, 180),
+                width=1,
+            )
+
+    out_path = PREVIEWS_DIR / "bedtime_and_evening_review.png"
+    sheet.save(out_path)
+    return out_path
+
+
 def inject_sprites_into_star(b64_map: Dict[str, str], star_path: Path) -> None:
     if not star_path.exists():
         print(f"Note: {star_path} does not exist yet; skipping Starlark injection.")
@@ -4527,6 +4636,8 @@ def main() -> None:
         print(f"Saved preview contact sheet -> {sheet}")
         hsheet = build_holiday_review_sheet(all_frames)
         print(f"Saved holiday & birthday review sheet -> {hsheet}")
+        bsheet = build_bedtime_review_sheet(all_frames)
+        print(f"Saved bedtime & evening review sheet -> {bsheet}")
 
     if not args.no_inject:
         inject_sprites_into_star(b64_map, STAR_FILE)

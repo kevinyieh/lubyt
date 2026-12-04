@@ -67,12 +67,17 @@ HOLIDAY_STATES = (
     "holiday_thanksgiving",
     "holiday_christmas",
 )
-EXPECTED_STATES = tuple(
-    f"{w}_{tod}_{tier}" if w in TEMP_AWARE_WEATHERS else f"{w}_{tod}"
-    for w in WEATHER_TYPES
-    for tod in ("day", "night")
-    for tier in (("warm", "cold") if w in TEMP_AWARE_WEATHERS else ("",))
-) + HOLIDAY_STATES
+BEDTIME_STATES = tuple(f"{w}_bedtime" for w in WEATHER_TYPES)
+EXPECTED_STATES = (
+    tuple(
+        f"{w}_{tod}_{tier}" if w in TEMP_AWARE_WEATHERS else f"{w}_{tod}"
+        for w in WEATHER_TYPES
+        for tod in ("day", "night")
+        for tier in (("warm", "cold") if w in TEMP_AWARE_WEATHERS else ("",))
+    )
+    + BEDTIME_STATES
+    + HOLIDAY_STATES
+)
 EXPECTED_WIDTH = 64
 EXPECTED_HEIGHT = 32
 EXPECTED_FRAMES = 150
@@ -338,8 +343,9 @@ def main() -> None:
     assert mapper(63, 35.0) == "rain"
     print(f"[PASS] All {len(wmo_expected)} official Open-Meteo WMO codes + wind verified")
 
-    # Verify sunset/sunrise Day/Night switching
+    # Verify 3-tier Day / Evening (sunset..22:59) / Bedtime (23:00..sunrise) switching
     is_night_fn = env["is_night_from_sun"]
+    resolve_tod_fn = env["resolve_time_of_day"]
     wx_sun = {"sunrise": "06:55", "sunset": "16:30", "is_day": 1}
     assert is_night_fn("06:54", wx_sun) is True, "Before sunrise must be night"
     assert is_night_fn("06:55", wx_sun) is False, "At sunrise must be day"
@@ -347,7 +353,29 @@ def main() -> None:
     assert is_night_fn("16:29", wx_sun) is False, "1 min before sunset must be day"
     assert is_night_fn("16:30", wx_sun) is True, "At sunset must switch to night"
     assert is_night_fn("23:15", wx_sun) is True, "Late evening must be night"
-    print("[PASS] Daily sunrise/sunset Day-Night switching verified (06:55 -> 16:30)")
+
+    tod_cases = [
+        ("00:00", "bedtime"),
+        ("06:54", "bedtime"),
+        ("06:55", "day"),
+        ("12:00", "day"),
+        ("16:29", "day"),
+        ("16:30", "night"),
+        ("22:59", "night"),
+        ("23:00", "bedtime"),
+        ("23:59", "bedtime"),
+    ]
+    for hhmm, expected_tod in tod_cases:
+        got_tod = resolve_tod_fn(hhmm, wx_sun)
+        assert got_tod == expected_tod, f"resolve_time_of_day({hhmm}): expected {expected_tod}, got {got_tod}"
+
+    # Verify offline fallback (weather=None) 3-tier switching
+    assert resolve_tod_fn("05:59", None) == "bedtime"
+    assert resolve_tod_fn("06:00", None) == "day"
+    assert resolve_tod_fn("18:00", None) == "night"
+    assert resolve_tod_fn("22:59", None) == "night"
+    assert resolve_tod_fn("23:00", None) == "bedtime"
+    print("[PASS] 3-tier Day / Evening (Sunset-11pm) / Bedtime (11pm-Sunrise) switching verified (06:55 / 16:30 / 23:00)")
 
     # Verify caching + HUD + automatic night selection at 19:09 (> 16:30 sunset)
     cfg = MockConfig({"zip_code": "11215", "temp_unit": "F", "use_24h": False})
@@ -385,7 +413,22 @@ def main() -> None:
     assert len(env["_http_calls"]) == calls_before, "weather_json='none' must not make HTTP calls!"
     none_hud = root_none.props["child"].props["children"][1].props["child"].props["child"].props["children"]
     assert [t.props["content"] for t in none_hud] == ["7:09", "--°"]
-    print("[PASS] Caching, pre-fetched weather_json (0 HTTP calls), auto sunset + cold/warm temp selection (F & C), & minimal HUD verified")
+
+    # Verify bedtime auto-switching at 23:15 & 03:30 (sleeping in bed) vs 19:09 (non-bedtime evening)
+    env_bed = build_pixlet_runtime(fake_http, now_24h="23:15")
+    exec(compile(source, str(STAR_FILE), "exec"), env_bed)
+    root_bed = env_bed["main"](MockConfig({"zip_code": "11215", "temp_unit": "F", "use_24h": False}))
+    assert root_bed.props["child"].props["children"][0].props["src"] == (ASSETS_DIR / "partly_cloudy_bedtime.gif").read_bytes()
+    root_bed_overcast = env_bed["main"](MockConfig({"debug_weather": "overcast"}))
+    assert root_bed_overcast.props["child"].props["children"][0].props["src"] == (ASSETS_DIR / "overcast_bedtime.gif").read_bytes()
+    root_bed_storm = env_bed["main"](MockConfig({"debug_weather": "thunderstorm"}))
+    assert root_bed_storm.props["child"].props["children"][0].props["src"] == (ASSETS_DIR / "thunderstorm_bedtime.gif").read_bytes()
+    # Non-bedtime evening overrides
+    root_eve_overcast = env["main"](MockConfig({"debug_weather": "overcast"}))
+    assert root_eve_overcast.props["child"].props["children"][0].props["src"] == (ASSETS_DIR / "overcast_night.gif").read_bytes()
+    root_eve_storm = env["main"](MockConfig({"debug_weather": "thunderstorm"}))
+    assert root_eve_storm.props["child"].props["children"][0].props["src"] == (ASSETS_DIR / "thunderstorm_night.gif").read_bytes()
+    print("[PASS] Caching, pre-fetched weather_json (0 HTTP calls), auto Day/Evening/Bedtime + cold/warm temp selection (F & C), & minimal HUD verified")
 
     # Verify all 28 GIFs + WebPs
     sprites_b64: Dict[str, str] = env["SPRITES_B64"]
